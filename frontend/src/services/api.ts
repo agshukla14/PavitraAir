@@ -12,6 +12,11 @@ import {
   LifestylePreference,
   AuthResponse,
   OnboardingPayload,
+  PersonalizedRecommendationsResponse,
+  RecommendationHistoryItem,
+  ChatRequest,
+  ChatResponse,
+  RecommendationProviderStatus,
 } from '../types';
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || '';
@@ -307,6 +312,57 @@ class ApiClient {
       method: 'PUT',
       body: JSON.stringify(data),
     });
+  }
+
+  // ==========================================
+  // Phase 4: Personalized Recommendations & GenAI
+  // ==========================================
+
+  async getPersonalizedRecommendations(params?: {
+    latitude?: number;
+    longitude?: number;
+    location?: string;
+  }): Promise<ApiResponse<PersonalizedRecommendationsResponse>> {
+    const q = new URLSearchParams();
+    if (params?.latitude !== undefined && params?.latitude !== null) {
+      q.append('latitude', String(params.latitude));
+    }
+    if (params?.longitude !== undefined && params?.longitude !== null) {
+      q.append('longitude', String(params.longitude));
+    }
+    if (params?.location) {
+      q.append('location', params.location);
+    }
+    const queryStr = q.toString() ? `?${q.toString()}` : '';
+    return await this.request<ApiResponse<PersonalizedRecommendationsResponse>>(
+      `/api/recommendations/personalized${queryStr}`
+    );
+  }
+
+  async getRecommendationHistory(
+    limit: number = 10
+  ): Promise<ApiResponse<RecommendationHistoryItem[]>> {
+    return await this.request<ApiResponse<RecommendationHistoryItem[]>>(
+      `/api/recommendations/history?limit=${limit}`
+    );
+  }
+
+  async sendChatMessage(
+    data: ChatRequest
+  ): Promise<ApiResponse<ChatResponse>> {
+    return await this.request<ApiResponse<ChatResponse>>(
+      '/api/recommendations/chat',
+      {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }
+    );
+  }
+
+  async getRecommendationStatus(): Promise<ApiResponse<RecommendationProviderStatus>> {
+    return await this.request<ApiResponse<RecommendationProviderStatus>>(
+      '/api/recommendations/status'
+    );
   }
 }
 

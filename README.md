@@ -12,6 +12,7 @@
 - **Phase 1: Project Foundation** — Premium SaaS architecture, Tailwind design tokens, landing page, responsive dashboard scaffold, and SQLAlchemy models.
 - **Phase 2: Real-Time Air Quality Intelligence** — Live atmospheric telemetry via Open-Meteo APIs (Air Quality, Weather Forecast, and Geocoding), caching, strict US AQI labeling, and data provenance.
 - **Phase 3: Personalized User Intelligence & Lifestyle Profiling** — Secure user authentication (bcrypt + JWT), 5-step onboarding wizard, household vulnerability profiling, commute & lifestyle preferences, personalized dashboard, and persistent profile settings.
+- **Phase 4: GenAI-Powered Personalized Recommendation Engine** — Google Gemini AI SDK integration (`gemini-2.5-flash`), robust deterministic rule fallback, lifestyle-context orchestration, historical recommendation persistence, and interactive Conversational Air Quality Assistant.
 
 ---
 
@@ -24,21 +25,23 @@
 - **Icons**: Lucide React
 - **Data Visualization**: Recharts
 - **State & Auth**: React Context (`AuthProvider`) with Bearer token management & localStorage persistence
-- **Testing**: Vitest, Happy-DOM, Testing Library (16 test cases)
+- **Testing**: Vitest, Happy-DOM, Testing Library (23 test cases)
 
 ### Backend
 - **Framework**: Python 3.11+, FastAPI
+- **AI / LLM SDK**: Official `google-genai` SDK (`gemini-2.5-flash`) with structured schema generation
 - **Security & Hashing**: `bcrypt` (salted rounds=12) & `PyJWT` (HS256 tokens)
 - **HTTP Client**: HTTPX (Async HTTP client with timeouts & connection pooling)
 - **ORM**: SQLAlchemy 2.0
 - **Database Migrations**: Alembic
 - **Validation**: Pydantic v2 & Pydantic Settings
-- **Testing**: Pytest & FastAPI TestClient (31 test cases)
+- **Testing**: Pytest & FastAPI TestClient (40 test cases)
 
 ### External APIs
 - **Open-Meteo Air Quality API**: Atmospheric model forecasts (Copernicus / CAMS, NOAA GFS)
 - **Open-Meteo Weather Forecast API**: Temperature, humidity, wind vectors, and sky conditions
 - **Open-Meteo Geocoding API**: Global city and coordinate resolution with Indian regional prioritization
+- **Google Gemini API**: GenAI recommendation generation via `google.genai`
 
 ### Database
 - **Primary Architecture**: PostgreSQL
@@ -46,7 +49,7 @@
 
 ---
 
-## 3. Database Architecture (Phase 3 Models)
+## 3. Database Architecture (Phase 3 & Phase 4 Models)
 
 ```
        +------------------+
@@ -61,21 +64,20 @@
        | updated_at       |
        +--------+---------+
                 |
-                | 1:1 relationships (Cascading delete)
-                +----------------------------+---------------------------+
-                |                            |                           |
-                v                            v                           v
-     +--------------------+       +----------------------+    +-------------------------+
-     |   USER_PROFILES    |       |  HOUSEHOLD_MEMBERS   |    |  LIFESTYLE_PREFERENCES  |
-     +--------------------+       +----------------------+    +-------------------------+
-     | id (PK)            |       | id (PK)              |    | id (PK)                 |
-     | user_id (FK, Unique|       | user_id (FK, Unique) |    | user_id (FK, Unique)    |
-     | age_group          |       | children_count (<12) |    | occupation              |
-     | city, state        |       | teenagers_count      |    | transportation_method   |
-     | country            |       | adults_count (18-60) |    | commute_distance        |
-     | latitude, longitude|       | elderly_count (>60)  |    | commute_time            |
-     | household_size     |       | created_at           |    | outdoor_time            |
-     | onboarding_complete|       | updated_at           |    | exercise_frequency      |
+                +----------------------------+---------------------------+---------------------------+
+                | (1:1 cascade)              | (1:1 cascade)             | (1:1 cascade)             | (1:N cascade)
+                v                            v                           v                           v
+     +--------------------+       +----------------------+    +-------------------------+  +--------------------------+
+     |   USER_PROFILES    |       |  HOUSEHOLD_MEMBERS   |    |  LIFESTYLE_PREFERENCES  |  |  RECOMMENDATION_RECORDS  |
+     +--------------------+       +----------------------+    +-------------------------+  +--------------------------+
+     | id (PK)            |       | id (PK)              |    | id (PK)                 |  | id (PK)                  |
+     | user_id (FK, Unique|       | user_id (FK, Unique) |    | user_id (FK, Unique)    |  | user_id (FK)             |
+     | age_group          |       | children_count (<12) |    | occupation              |  | summary                  |
+     | city, state        |       | teenagers_count      |    | transportation_method   |  | recommendation_data(JSON)|
+     | country            |       | adults_count (18-60) |    | commute_distance        |  | generation_source        |
+     | latitude, longitude|       | elderly_count (>60)  |    | commute_time            |  | environmental_context    |
+     | household_size     |       | created_at           |    | outdoor_time            |  | created_at               |
+     | onboarding_complete|       | updated_at           |    | exercise_frequency      |  +--------------------------+
      | created_at         |       +----------------------+    | work_environment        |
      | updated_at         |                                   | has_air_purifier        |
      +--------------------+                                   | sustainability_interests|
@@ -136,6 +138,14 @@ The Phase 3 onboarding experience establishes the lifestyle profile later ingest
 | `GET` | `/api/users/preferences` | Retrieve commuting habits, work environment, and concerns. | **Yes** (Bearer) |
 | `PUT` | `/api/users/preferences` | Update lifestyle and sustainability preferences. | **Yes** (Bearer) |
 
+### Recommendations & GenAI (`/api/recommendations`)
+| Method | Endpoint | Description | Auth Required |
+|---|---|---|---|
+| `GET` | `/api/recommendations/personalized` | Generate personalized 3–5 recommendations via Gemini AI (or rule fallback) combining live Open-Meteo telemetry with user demographics. | **Yes** (Bearer) |
+| `GET` | `/api/recommendations/history` | Retrieve chronological history of persisted recommendation batches. | **Yes** (Bearer) |
+| `POST` | `/api/recommendations/chat` | Conversational assistant query utilizing contextual telemetry and user lifestyle profile. | **Yes** (Bearer) |
+| `GET` | `/api/recommendations/status` | Public AI provider health and configuration status without exposing credentials. | No |
+
 ### Environmental Intelligence (`/api/air-quality` & `/api/weather`)
 | Method | Endpoint | Description | Auth Required |
 |---|---|---|---|
@@ -149,25 +159,41 @@ The Phase 3 onboarding experience establishes the lifestyle profile later ingest
 
 ---
 
-## 6. Security & Privacy Architecture
+## 6. GenAI Recommendation Engine & Safety Architecture
+
+1. **Google Gemini Integration**: Built using the official `google-genai` SDK (`gemini-2.5-flash`), with structured JSON output enforcement (`response_mime_type="application/json"`).
+2. **Deterministic Rule-Based Fallback Engine**: If the Gemini API key is unconfigured, times out (>8s), or encounters rate-limiting (HTTP 429), the system transparently engages `generate_rule_based_recommendations()` to ensure zero downtime.
+3. **Data Transparency & Standards**:
+   - All air quality calculations are explicitly labeled as **US AQI (EPA Breakpoints)** and derived from Open-Meteo numerical weather forecasts (Copernicus / CAMS, NOAA GFS).
+   - Clear distinction is documented noting that values are not equivalent to the Indian CPCB AQI.
+4. **Safety & Responsible AI Constraints**:
+   - **No Clinical Claims**: Guidance is preventive and lifestyle-focused; medical prescribing or clinical diagnosis is explicitly prohibited.
+   - **No Dangerous Smog Ventilation**: During elevated AQI (>100), opening windows during morning inversion layers is blocked.
+   - **Vulnerable Family Shielding**: Automatically prioritizes window sealing and indoor air cleaning when children (<12) or elderly (>60) reside in the household.
+   - **Commute Specificity**: Two-wheeler and pedestrian commuters receive tailored N95 respirator and route precautions; enclosed car commuters receive cabin recirculation recommendations.
+5. **Zero Secret Leaks**: `GEMINI_API_KEY` is loaded strictly on the backend via environment variables. Public endpoint `/api/recommendations/status` reports provider capability without revealing credentials.
+
+---
+
+## 7. Security & Privacy Architecture
 
 1. **Password Encryption**: Passwords are never stored in plaintext. They are salted with 12 rounds of bcrypt. Password hashes are excluded from all Pydantic serialization schemas.
 2. **Password Strength Policy**: Enforces a minimum of 8 characters, requiring at least one letter and one numeric digit.
 3. **Stateless JWT Tokens**: Signed using HMAC-SHA256 (`HS256`) with configurable expiration (`ACCESS_TOKEN_EXPIRE_MINUTES`). The secret key is loaded exclusively from environment variables.
-4. **Strict User Isolation**: All `/api/users/*` endpoints extract the user identity directly from the decoded JWT payload. Users cannot view, modify, or probe other users' personal profiles.
+4. **Strict User Isolation**: All `/api/users/*` and `/api/recommendations/*` endpoints extract the user identity directly from the decoded JWT payload. Users cannot view, modify, or probe other users' personal profiles.
 5. **No Medical Diagnoses**: The platform collects demographic age ranges and lifestyle exposure factors only; sensitive health records or clinical diagnoses are intentionally excluded.
 
 ---
 
-## 7. Testing Suites
+## 8. Testing Suites
 
-### Run Backend Unit & Integration Tests (31 passed)
+### Run Backend Unit & Integration Tests (40 passed)
 ```powershell
 cd D:\PavitraAir\backend
 .\venv\Scripts\python -m pytest tests -v
 ```
 
-### Run Frontend Unit & Integration Tests (16 passed)
+### Run Frontend Unit & Integration Tests (23 passed)
 ```powershell
 cd D:\PavitraAir\frontend
 npm test

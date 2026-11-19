@@ -287,3 +287,99 @@ export interface OnboardingPayload {
     environmental_concerns: string[];
   };
 }
+
+// ==========================================
+// Phase 4: GenAI Recommendation Engine Types
+// ==========================================
+
+export type RecommendationPriority = 'high' | 'medium' | 'low';
+export type RecommendationCategory =
+  | 'transportation'
+  | 'indoor_air_quality'
+  | 'outdoor_safety'
+  | 'daily_lifestyle'
+  | 'vulnerable_care'
+  | 'sustainable_living'
+  | string;
+
+export interface RecommendationItem {
+  id: string;
+  title: string;
+  description: string;
+  category: RecommendationCategory;
+  priority: RecommendationPriority;
+  action: string;
+  reason: string;
+  personalization: string;
+  environmental_context: string;
+  difficulty: 'easy' | 'moderate' | 'challenging' | string;
+  expected_benefit: string;
+  time_period: string;
+}
+
+export interface RecommendationDataContext {
+  location: string;
+  latitude?: number | null;
+  longitude?: number | null;
+  aqi: number;
+  aqi_category: string;
+  pm25: number;
+  pm10: number;
+  aqi_source: string;
+  aqi_standard: string;
+  weather_description?: string | null;
+  temperature?: number | null;
+  humidity?: number | null;
+  wind_speed?: number | null;
+  wind_compass?: string | null;
+  generated_at: string;
+}
+
+export interface PersonalizedRecommendationsResponse {
+  summary: string;
+  overall_status: 'good' | 'moderate' | 'sensitive' | 'unhealthy' | 'hazardous';
+  recommendations: RecommendationItem[];
+  generation_source: 'gemini' | 'rule_based_fallback' | string;
+  data_context: RecommendationDataContext;
+  limitations: string[];
+}
+
+export interface RecommendationHistoryItem {
+  id: number;
+  user_id: number;
+  summary: string;
+  recommendations: RecommendationItem[];
+  generation_source: string;
+  environmental_context: Record<string, any>;
+  created_at: string;
+}
+
+export interface ChatMessage {
+  id?: string;
+  role: 'user' | 'assistant' | 'model';
+  content: string;
+  timestamp?: string;
+}
+
+export interface ChatRequest {
+  message: string;
+  history?: Array<{ role: string; content: string }>;
+  latitude?: number;
+  longitude?: number;
+  location?: string;
+}
+
+export interface ChatResponse {
+  reply: string;
+  source: string;
+  data_context: Record<string, any>;
+}
+
+export interface RecommendationProviderStatus {
+  provider: string;
+  is_configured: boolean;
+  model: string;
+  fallback_available: boolean;
+  aqi_standard: string;
+}
+

@@ -111,10 +111,10 @@ def root_endpoint():
     return {
         "platform": settings.PROJECT_NAME,
         "tagline": settings.TAGLINE,
-        "version": "3.0.0",
+        "version": "4.0.0",
         "status": "operational",
         "documentation": "/api/docs",
         "health_check": f"{settings.API_V1_STR}/health",
-        "phase": "Phase 3 - Personalized User Intelligence & Lifestyle Profiling",
+        "phase": "Phase 4 - GenAI-Powered Personalized Recommendation Engine",
         "environmental_data_source": "Open-Meteo Air Quality & Forecast APIs (CC BY 4.0)",
     }

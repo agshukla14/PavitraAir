@@ -30,6 +30,15 @@ from .air_quality import (
 )
 from .weather import WeatherCurrentResponse, WeatherForecastResponse, HourlyWeatherPoint
 from .location import LocationItem, LocationSearchResponse
+from .recommendation import (
+    RecommendationItem,
+    DataContext,
+    PersonalizedRecommendationsResponse,
+    RecommendationHistoryItem,
+    ChatRequest,
+    ChatResponse,
+    RecommendationProviderStatus,
+)
 
 __all__ = [
     "ApiResponse",
@@ -65,4 +74,11 @@ __all__ = [
     "HourlyWeatherPoint",
     "LocationItem",
     "LocationSearchResponse",
+    "RecommendationItem",
+    "DataContext",
+    "PersonalizedRecommendationsResponse",
+    "RecommendationHistoryItem",
+    "ChatRequest",
+    "ChatResponse",
+    "RecommendationProviderStatus",
 ]

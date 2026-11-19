@@ -1,0 +1,388 @@
+import pytest
+import json
+from unittest.mock import patch, AsyncMock
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
+
+from app.core.database import Base, get_db
+from app.core.security import create_access_token
+from app.main import app
+from app.models.user import User, UserProfile, HouseholdMember, LifestylePreference
+from app.models.recommendation import RecommendationRecord
+from app.services.recommendation_engine import recommendation_engine
+from app.schemas.recommendation import (
+    PersonalizedRecommendationsResponse,
+    RecommendationItem,
+    DataContext,
+)
+
+# Setup isolated in-memory test database
+SQLALCHEMY_DATABASE_URL = "sqlite:///:memory:"
+
+engine = create_engine(
+    SQLALCHEMY_DATABASE_URL,
+    connect_args={"check_same_thread": False},
+    poolclass=StaticPool,
+)
+TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+Base.metadata.create_all(bind=engine)
+
+
+def override_get_db():
+    db = TestingSessionLocal()
+    try:
+        yield db
+    finally:
+        db.close()
+
+
+app.dependency_overrides[get_db] = override_get_db
+client = TestClient(app)
+
+
+@pytest.fixture(autouse=True)
+def setup_test_users():
+    """Create test users User A and User B in the test database."""
+    db = TestingSessionLocal()
+    db.query(HouseholdMember).delete()
+    db.query(LifestylePreference).delete()
+    db.query(UserProfile).delete()
+    db.query(RecommendationRecord).delete()
+    db.query(User).delete()
+    db.commit()
+
+    # User A: Two-wheeler commuter with children in Ahmedabad
+    user_a = User(
+        id=1,
+        full_name="Aarav Sharma",
+        email="aarav@pavitraair.org",
+        password_hash="fakehash",
+        is_active=True,
+    )
+    db.add(user_a)
+    db.flush()
+
+    profile_a = UserProfile(
+        user_id=user_a.id,
+        city="Ahmedabad",
+        state="Gujarat",
+        latitude=23.0225,
+        longitude=72.5714,
+        household_size=3,
+        onboarding_completed=True,
+    )
+    hh_a = HouseholdMember(
+        user_id=user_a.id,
+        children_count=1,
+        teenagers_count=0,
+        adults_count=2,
+        elderly_count=0,
+    )
+    ls_a = LifestylePreference(
+        user_id=user_a.id,
+        occupation="Working professional",
+        transportation_method="Two-wheeler",
+        commute_distance="10–20 km",
+        commute_time="Morning rush (7–10 AM)",
+        has_air_purifier=True,
+    )
+    db.add_all([profile_a, hh_a, ls_a])
+
+    # User B: Remote worker, living alone, no purifier in New Delhi
+    user_b = User(
+        id=2,
+        full_name="Priya Patel",
+        email="priya@pavitraair.org",
+        password_hash="fakehash",
+        is_active=True,
+    )
+    db.add(user_b)
+    db.flush()
+
+    profile_b = UserProfile(
+        user_id=user_b.id,
+        city="New Delhi",
+        state="Delhi",
+        latitude=28.6139,
+        longitude=77.2090,
+        household_size=1,
+        onboarding_completed=True,
+    )
+    hh_b = HouseholdMember(
+        user_id=user_b.id,
+        children_count=0,
+        teenagers_count=0,
+        adults_count=1,
+        elderly_count=0,
+    )
+    ls_b = LifestylePreference(
+        user_id=user_b.id,
+        occupation="Work from home",
+        transportation_method="Walking",
+        commute_distance="Below 5 km",
+        has_air_purifier=False,
+    )
+    db.add_all([profile_b, hh_b, ls_b])
+
+    db.commit()
+    db.close()
+
+
+# -------------------------------------------------------------
+# 1. Authentication & Security Tests
+# -------------------------------------------------------------
+
+def test_unauthenticated_requests_rejected():
+    # Attempting to fetch recommendations without token
+    resp = client.get("/api/recommendations/personalized")
+    assert resp.status_code == 401
+
+    # Attempting to fetch history without token
+    resp_hist = client.get("/api/recommendations/history")
+    assert resp_hist.status_code == 401
+
+    # Attempting to chat without token
+    resp_chat = client.post("/api/recommendations/chat", json={"message": "Is it safe outside?"})
+    assert resp_chat.status_code == 401
+
+
+def test_provider_status_does_not_expose_secrets():
+    resp = client.get("/api/recommendations/status")
+    assert resp.status_code == 200
+    data = resp.json()["data"]
+    assert "provider" in data
+    assert "model" in data
+    assert "fallback_available" in data
+    assert data["fallback_available"] is True
+    # Ensure sensitive fields are never in status
+    assert "api_key" not in str(data).lower()
+    assert "secret" not in str(data).lower()
+
+
+# -------------------------------------------------------------
+# 2. Personalized Recommendation Logic Tests
+# -------------------------------------------------------------
+
+def test_authenticated_user_receives_personalized_recommendations():
+    token_a = create_access_token(subject=1)
+    headers = {"Authorization": f"Bearer {token_a}"}
+
+    resp = client.get("/api/recommendations/personalized", headers=headers)
+    assert resp.status_code == 200
+    data = resp.json()["data"]
+
+    assert "summary" in data
+    assert "recommendations" in data
+    assert len(data["recommendations"]) >= 3
+    assert len(data["recommendations"]) <= 5
+    assert data["generation_source"] in ["gemini", "rule_based_fallback"]
+    assert data["data_context"]["aqi_standard"] == "US AQI (EPA Breakpoints)"
+
+    # Verify user A's specific lifestyle parameters are reflected
+    recs = data["recommendations"]
+    two_wheeler_rec = any("two-wheeler" in r["personalization"].lower() or "two-wheeler" in r["action"].lower() for r in recs)
+    children_or_purifier_rec = any("child" in r["personalization"].lower() or "purifier" in r["personalization"].lower() for r in recs)
+
+    assert two_wheeler_rec or children_or_purifier_rec
+
+
+def test_user_profile_isolation():
+    """Ensure User A and User B receive distinctly personalized recommendations."""
+    token_a = create_access_token(subject=1)
+    token_b = create_access_token(subject=2)
+
+    resp_a = client.get("/api/recommendations/personalized", headers={"Authorization": f"Bearer {token_a}"})
+    resp_b = client.get("/api/recommendations/personalized", headers={"Authorization": f"Bearer {token_b}"})
+
+    data_a = resp_a.json()["data"]
+    data_b = resp_b.json()["data"]
+
+    # User A is in Ahmedabad with a two-wheeler and children
+    assert data_a["data_context"]["location"] == "Ahmedabad"
+
+    # User B is in New Delhi, working from home
+    assert data_b["data_context"]["location"] == "New Delhi"
+    assert data_a["summary"] != data_b["summary"]
+
+
+def test_recommendation_history_persistence():
+    token_a = create_access_token(subject=1)
+    headers = {"Authorization": f"Bearer {token_a}"}
+
+    # Generate a recommendation
+    client.get("/api/recommendations/personalized", headers=headers)
+
+    # Fetch history
+    hist_resp = client.get("/api/recommendations/history", headers=headers)
+    assert hist_resp.status_code == 200
+    history = hist_resp.json()["data"]
+    assert len(history) >= 1
+    assert history[0]["user_id"] == 1
+    assert len(history[0]["recommendations"]) >= 3
+
+
+# -------------------------------------------------------------
+# 3. AI Provider Success, Timeout, & Fallback Tests
+# -------------------------------------------------------------
+
+@pytest.mark.anyio
+async def test_ai_provider_success_mock():
+    token_a = create_access_token(subject=1)
+    headers = {"Authorization": f"Bearer {token_a}"}
+
+    mock_ai_response = PersonalizedRecommendationsResponse(
+        summary="Gemini AI personalized assessment: Exercise caution during morning transit.",
+        overall_status="sensitive",
+        recommendations=[
+            RecommendationItem(
+                id="rec_mock_1",
+                title="Use N95 on two-wheeler commute",
+                description="Fine particulates in Ahmedabad trigger respiratory irritation.",
+                category="transportation",
+                priority="high",
+                action="Put on an N95 mask before starting your morning commute.",
+                reason="Roadside PM2.5 levels peak during morning inversions.",
+                personalization="You commute via two-wheeler for 10-20 km.",
+                environmental_context="US AQI 135.",
+                difficulty="easy",
+                expected_benefit="Filters inhaled particulate mass.",
+                time_period="Morning commute",
+            ),
+            RecommendationItem(
+                id="rec_mock_2",
+                title="Keep HEPA purifier running in nursery",
+                description="Children have developing airways vulnerable to fine smoke.",
+                category="household_protection",
+                priority="high",
+                action="Close bedroom windows and keep air purifier on medium.",
+                reason="Protects 1 child in household from indoor particulate accumulation.",
+                personalization="Household demographic indicates 1 young child.",
+                environmental_context="PM2.5 elevated.",
+                difficulty="easy",
+                expected_benefit="Lowers indoor particle density.",
+                time_period="Continuous",
+            ),
+            RecommendationItem(
+                id="rec_mock_3",
+                title="Consolidate errands to reduce travel",
+                description="Combine grocery runs to avoid multiple exposure trips.",
+                category="sustainable_living",
+                priority="low",
+                action="Plan weekly errands in a single trip.",
+                reason="Lowers total transit exposure.",
+                personalization="Supports your sustainability goals.",
+                environmental_context="Favorable midday window.",
+                difficulty="easy",
+                expected_benefit="Reduces cumulative road exposure.",
+                time_period="Weekend",
+            ),
+        ],
+        generation_source="gemini",
+        data_context=DataContext(
+            location="Ahmedabad",
+            aqi=135,
+            aqi_category="Unhealthy for Sensitive Groups",
+            pm25=48.2,
+            pm10=70.1,
+            generated_at="2026-11-19T10:00:00Z",
+        ),
+        limitations=["AI model estimate."],
+    )
+
+    with patch.object(
+        recommendation_engine.ai_provider,
+        "is_configured",
+        return_value=True,
+    ), patch.object(
+        recommendation_engine.ai_provider,
+        "generate_recommendations",
+        new_callable=AsyncMock,
+        return_value=mock_ai_response,
+    ):
+        resp = client.get("/api/recommendations/personalized", headers=headers)
+        assert resp.status_code == 200
+        data = resp.json()["data"]
+        assert data["generation_source"] == "gemini"
+        assert "Gemini AI personalized assessment" in data["summary"]
+        assert len(data["recommendations"]) == 3
+
+
+@pytest.mark.anyio
+async def test_ai_provider_timeout_falls_back_cleanly():
+    token_a = create_access_token(subject=1)
+    headers = {"Authorization": f"Bearer {token_a}"}
+
+    # Simulate timeout in AI provider
+    with patch.object(
+        recommendation_engine.ai_provider,
+        "is_configured",
+        return_value=True,
+    ), patch.object(
+        recommendation_engine.ai_provider,
+        "generate_recommendations",
+        new_callable=AsyncMock,
+        side_effect=TimeoutError("Request timed out after 12.0s"),
+    ):
+        resp = client.get("/api/recommendations/personalized", headers=headers)
+        assert resp.status_code == 200
+        data = resp.json()["data"]
+        # Must fall back gracefully to rule_based_fallback without error
+        assert data["generation_source"] == "rule_based_fallback"
+        assert len(data["recommendations"]) >= 3
+
+
+@pytest.mark.anyio
+async def test_ai_provider_rate_limit_and_invalid_json_fallback():
+    token_a = create_access_token(subject=1)
+    headers = {"Authorization": f"Bearer {token_a}"}
+
+    # Simulate Rate Limit (429) or invalid JSON syntax from provider
+    with patch.object(
+        recommendation_engine.ai_provider,
+        "is_configured",
+        return_value=True,
+    ), patch.object(
+        recommendation_engine.ai_provider,
+        "generate_recommendations",
+        new_callable=AsyncMock,
+        side_effect=ValueError("Invalid JSON output from model"),
+    ):
+        resp = client.get("/api/recommendations/personalized", headers=headers)
+        assert resp.status_code == 200
+        data = resp.json()["data"]
+        assert data["generation_source"] == "rule_based_fallback"
+        assert len(data["recommendations"]) >= 3
+
+
+# -------------------------------------------------------------
+# 4. Air Quality Assistant Chat Endpoint Tests
+# -------------------------------------------------------------
+
+def test_chat_endpoint_uses_user_context():
+    token_a = create_access_token(subject=1)
+    headers = {"Authorization": f"Bearer {token_a}"}
+
+    # Ask about exercise
+    resp = client.post(
+        "/api/recommendations/chat",
+        headers=headers,
+        json={"message": "Can I go for an outdoor jog this morning?"},
+    )
+    assert resp.status_code == 200
+    data = resp.json()["data"]
+    assert "reply" in data
+    assert "Ahmedabad" in data["reply"] or "Ahmedabad" in str(data["context_used"])
+    assert data["generation_source"] in ["gemini", "rule_based_fallback"]
+    assert data["context_used"]["location"] == "Ahmedabad"
+
+    # Ask about kids
+    resp_kids = client.post(
+        "/api/recommendations/chat",
+        headers=headers,
+        json={"message": "How should I protect my children today?"},
+    )
+    assert resp_kids.status_code == 200
+    reply_kids = resp_kids.json()["data"]["reply"]
+    assert "child" in reply_kids.lower()

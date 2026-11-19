@@ -1,5 +1,5 @@
 import json
-from typing import List, Union
+from typing import List, Union, Optional
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -30,6 +30,12 @@ class Settings(BaseSettings):
     SECRET_KEY: str = "pavitra-air-dev-secret-key-change-in-production"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24  # 1 day
     JWT_ALGORITHM: str = "HS256"
+
+    # AI Provider (Google Gemini)
+    GEMINI_API_KEY: Optional[str] = None
+    GEMINI_MODEL: str = "gemini-2.5-flash"
+    AI_REQUEST_TIMEOUT_SECONDS: float = 12.0
+    MAX_RECOMMENDATIONS_COUNT: int = 5
 
     @field_validator("BACKEND_CORS_ORIGINS", mode="before")
     @classmethod

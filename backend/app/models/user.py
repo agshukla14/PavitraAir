@@ -23,6 +23,7 @@ class User(Base):
     household = relationship("HouseholdMember", back_populates="user", uselist=False, cascade="all, delete-orphan")
     lifestyle = relationship("LifestylePreference", back_populates="user", uselist=False, cascade="all, delete-orphan")
     activities = relationship("UserActivity", back_populates="user", cascade="all, delete-orphan")
+    recommendations = relationship("RecommendationRecord", back_populates="user", cascade="all, delete-orphan")
 
     def __repr__(self):
         return f"<User id={self.id} email='{self.email}' full_name='{self.full_name}'>"

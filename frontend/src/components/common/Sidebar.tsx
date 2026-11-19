@@ -42,7 +42,7 @@ interface NavItem {
 
 const NAV_ITEMS: NavItem[] = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
-  { id: 'assistant', label: 'Air Quality Assistant', icon: Bot, phaseBadge: 'Phase 2' },
+  { id: 'assistant', label: 'Air Quality Assistant', icon: Bot, phaseBadge: 'Live AI' },
   { id: 'action_planner', label: 'Daily Action Planner', icon: CalendarCheck, phaseBadge: 'Phase 2' },
   { id: 'indoor_coach', label: 'Indoor Air Coach', icon: Home, phaseBadge: 'Phase 2' },
   { id: 'impact_tracker', label: 'Impact Tracker', icon: LineChart, phaseBadge: 'Phase 2' },

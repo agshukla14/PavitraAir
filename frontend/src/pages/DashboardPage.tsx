@@ -9,6 +9,7 @@ import { WeeklyAqiChart } from '../components/dashboard/WeeklyAqiChart';
 import { PollutionAlertBanner } from '../components/dashboard/PollutionAlertBanner';
 import { LocationSearchModal } from '../components/dashboard/LocationSearchModal';
 import { SettingsView } from '../components/dashboard/SettingsView';
+import { AirQualityChat } from '../components/dashboard/AirQualityChat';
 import { PlaceholderViews } from './PlaceholderViews';
 import { DEMO_RECOMMENDATIONS, DEMO_CLEAN_AIR_GOALS } from '../services/mockData';
 import { useAuth } from '../context/AuthContext';
@@ -18,6 +19,7 @@ import {
   WeeklyAqiPoint,
   LocationItem,
   BackendHealth,
+  RecommendationItem,
 } from '../types';
 import { api } from '../services/api';
 import {
@@ -79,6 +81,14 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigateLanding 
   const [airQuality, setAirQuality] = useState<AirQualityData | null>(null);
   const [weather, setWeather] = useState<WeatherData | null>(null);
   const [timelinePoints, setTimelinePoints] = useState<WeeklyAqiPoint[]>([]);
+
+  // Phase 4: Personalized GenAI Recommendations
+  const [personalizedRecs, setPersonalizedRecs] = useState<RecommendationItem[]>([]);
+  const [recsSource, setRecsSource] = useState<string>('rule_based_fallback');
+  const [aiSummary, setAiSummary] = useState<string | undefined>(undefined);
+  const [isRecsLoading, setIsRecsLoading] = useState<boolean>(false);
+  const [isRecsRefreshing, setIsRecsRefreshing] = useState<boolean>(false);
+  const [recsLimitations, setRecsLimitations] = useState<string[]>([]);
 
   // Telemetry fetching and status
   const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -242,10 +252,41 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigateLanding 
     }
   }, []);
 
+  // Fetch personalized recommendations
+  const fetchRecommendations = useCallback(
+    async (loc: LocationItem, isRefresh = false) => {
+      if (isRefresh) {
+        setIsRecsRefreshing(true);
+      } else {
+        setIsRecsLoading(true);
+      }
+      try {
+        const res = await api.getPersonalizedRecommendations({
+          latitude: loc.latitude,
+          longitude: loc.longitude,
+          location: loc.name,
+        });
+        if (res.data) {
+          setPersonalizedRecs(res.data.recommendations || []);
+          setRecsSource(res.data.generation_source || 'rule_based_fallback');
+          setAiSummary(res.data.summary);
+          setRecsLimitations(res.data.limitations || []);
+        }
+      } catch (err) {
+        console.warn('Personalized recommendations fetch failed, falling back:', err);
+      } finally {
+        setIsRecsLoading(false);
+        setIsRecsRefreshing(false);
+      }
+    },
+    []
+  );
+
   // Initial fetch and on location change
   useEffect(() => {
     fetchEnvironmentalData(selectedLocation);
-  }, [selectedLocation, fetchEnvironmentalData]);
+    fetchRecommendations(selectedLocation);
+  }, [selectedLocation, fetchEnvironmentalData, fetchRecommendations]);
 
   const handleLogout = async () => {
     await logout();
@@ -565,7 +606,14 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigateLanding 
                   />
 
                   {/* 5. RECOMMENDATIONS SECTION */}
-                  <RecommendationsSection recommendations={DEMO_RECOMMENDATIONS} />
+                  <RecommendationsSection
+                    recommendations={personalizedRecs.length > 0 ? personalizedRecs : DEMO_RECOMMENDATIONS}
+                    generationSource={recsSource}
+                    aiSummary={aiSummary}
+                    onRefresh={() => fetchRecommendations(selectedLocation, true)}
+                    isRefreshing={isRecsRefreshing || isRecsLoading}
+                    limitations={recsLimitations}
+                  />
 
                   {/* 6. CLEAN AIR GOALS & REAL TIMELINE CHART */}
                   <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
@@ -607,6 +655,12 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigateLanding 
                 </>
               )}
             </>
+          ) : activeTab === 'assistant' ? (
+            <AirQualityChat
+              location={selectedLocation}
+              airQuality={airQuality}
+              weather={weather}
+            />
           ) : activeTab === 'settings' ? (
             <SettingsView onLocationUpdated={(loc) => setSelectedLocation(loc)} />
           ) : (
