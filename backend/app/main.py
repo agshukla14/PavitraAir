@@ -6,7 +6,15 @@ from fastapi.responses import JSONResponse
 
 from .core.config import settings
 from .core.database import engine, Base
-from .models import User, UserProfile, AirQualityRecord, UserActivity, CommunityChallenge
+from .models import (
+    User,
+    UserProfile,
+    HouseholdMember,
+    LifestylePreference,
+    AirQualityRecord,
+    UserActivity,
+    CommunityChallenge,
+)
 from .routers import (
     health_router,
     auth_router,
@@ -103,10 +111,10 @@ def root_endpoint():
     return {
         "platform": settings.PROJECT_NAME,
         "tagline": settings.TAGLINE,
-        "version": "2.0.0",
+        "version": "3.0.0",
         "status": "operational",
         "documentation": "/api/docs",
         "health_check": f"{settings.API_V1_STR}/health",
-        "phase": "Phase 2 - Real-Time Air Quality Intelligence (Open-Meteo Integration)",
+        "phase": "Phase 3 - Personalized User Intelligence & Lifestyle Profiling",
         "environmental_data_source": "Open-Meteo Air Quality & Forecast APIs (CC BY 4.0)",
     }

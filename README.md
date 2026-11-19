@@ -8,8 +8,10 @@
 
 **PavitraAir** is an environmental technology platform engineered to bridge the gap between abstract air quality numbers and actionable, daily lifestyle protection. During peak winter smog and thermal inversion events, urban citizens need timely, scientifically sound guidance: safe exercise windows, low-emission commute routes, smart indoor air purification schedules, and community sustainability initiatives.
 
-### Phase 2: Real-Time Air Quality Intelligence (Open-Meteo Integration)
-In Phase 2, PavitraAir connects to live atmospheric data feeds powered by Open-Meteo APIs, replacing static demonstrations with real-time pollution metrics, hourly forecasts, historical trends, weather dispersion telemetry, and interactive location search.
+### Evolution Roadmap
+- **Phase 1: Project Foundation** — Premium SaaS architecture, Tailwind design tokens, landing page, responsive dashboard scaffold, and SQLAlchemy models.
+- **Phase 2: Real-Time Air Quality Intelligence** — Live atmospheric telemetry via Open-Meteo APIs (Air Quality, Weather Forecast, and Geocoding), caching, strict US AQI labeling, and data provenance.
+- **Phase 3: Personalized User Intelligence & Lifestyle Profiling** — Secure user authentication (bcrypt + JWT), 5-step onboarding wizard, household vulnerability profiling, commute & lifestyle preferences, personalized dashboard, and persistent profile settings.
 
 ---
 
@@ -21,18 +23,20 @@ In Phase 2, PavitraAir connects to live atmospheric data feeds powered by Open-M
 - **Styling**: Tailwind CSS
 - **Icons**: Lucide React
 - **Data Visualization**: Recharts
-- **Testing**: Vitest, Happy-DOM, Testing Library
+- **State & Auth**: React Context (`AuthProvider`) with Bearer token management & localStorage persistence
+- **Testing**: Vitest, Happy-DOM, Testing Library (16 test cases)
 
 ### Backend
 - **Framework**: Python 3.11+, FastAPI
+- **Security & Hashing**: `bcrypt` (salted rounds=12) & `PyJWT` (HS256 tokens)
 - **HTTP Client**: HTTPX (Async HTTP client with timeouts & connection pooling)
 - **ORM**: SQLAlchemy 2.0
 - **Database Migrations**: Alembic
 - **Validation**: Pydantic v2 & Pydantic Settings
-- **Testing**: Pytest & HTTPX TestClient
+- **Testing**: Pytest & FastAPI TestClient (31 test cases)
 
 ### External APIs
-- **Open-Meteo Air Quality API**: Atmospheric model forecasts (Copernicus / CAMS, NOAA)
+- **Open-Meteo Air Quality API**: Atmospheric model forecasts (Copernicus / CAMS, NOAA GFS)
 - **Open-Meteo Weather Forecast API**: Temperature, humidity, wind vectors, and sky conditions
 - **Open-Meteo Geocoding API**: Global city and coordinate resolution with Indian regional prioritization
 
@@ -42,148 +46,154 @@ In Phase 2, PavitraAir connects to live atmospheric data feeds powered by Open-M
 
 ---
 
-## 3. Data Sources & Transparent Attribution
+## 3. Database Architecture (Phase 3 Models)
 
-| Stream | Provider | Underlying Models | Attribution & Licensing |
-|---|---|---|---|
-| **Air Quality** | [Open-Meteo Air Quality API](https://open-meteo.com/en/docs/air-quality-api) | Copernicus Atmosphere Monitoring Service (CAMS), NOAA GFS | Creative Commons Attribution 4.0 International (CC BY 4.0) |
-| **Weather** | [Open-Meteo Weather API](https://open-meteo.com/en/docs) | ECMWF, DWD ICON, NOAA GFS | Creative Commons Attribution 4.0 International (CC BY 4.0) |
-| **Geocoding** | [Open-Meteo Geocoding API](https://open-meteo.com/en/docs/geocoding-api) | OpenStreetMap, GeoNames | ODbL / Open-Meteo terms |
-
-> **Crucial AQI Standard Note**: All AQI figures displayed by PavitraAir from Open-Meteo are calculated according to the **US EPA AQI Standard (0–500)**. This is distinct from the Indian Central Pollution Control Board (CPCB) National AQI. Absolute particulate concentrations ($PM_{2.5}$ and $PM_{10}$ in $\mu\text{g/m}^3$) are reported independently as physical measurements.
+```
+       +------------------+
+       |      USERS       |
+       +------------------+
+       | id (PK)          |
+       | full_name        |
+       | email (Unique)   |
+       | password_hash    |
+       | is_active        |
+       | created_at       |
+       | updated_at       |
+       +--------+---------+
+                |
+                | 1:1 relationships (Cascading delete)
+                +----------------------------+---------------------------+
+                |                            |                           |
+                v                            v                           v
+     +--------------------+       +----------------------+    +-------------------------+
+     |   USER_PROFILES    |       |  HOUSEHOLD_MEMBERS   |    |  LIFESTYLE_PREFERENCES  |
+     +--------------------+       +----------------------+    +-------------------------+
+     | id (PK)            |       | id (PK)              |    | id (PK)                 |
+     | user_id (FK, Unique|       | user_id (FK, Unique) |    | user_id (FK, Unique)    |
+     | age_group          |       | children_count (<12) |    | occupation              |
+     | city, state        |       | teenagers_count      |    | transportation_method   |
+     | country            |       | adults_count (18-60) |    | commute_distance        |
+     | latitude, longitude|       | elderly_count (>60)  |    | commute_time            |
+     | household_size     |       | created_at           |    | outdoor_time            |
+     | onboarding_complete|       | updated_at           |    | exercise_frequency      |
+     | created_at         |       +----------------------+    | work_environment        |
+     | updated_at         |                                   | has_air_purifier        |
+     +--------------------+                                   | sustainability_interests|
+                                                              | environmental_concerns  |
+                                                              | created_at, updated_at  |
+                                                              +-------------------------+
+```
 
 ---
 
-## 4. US AQI Breakpoints & Rule-Based Guidance
+## 4. Multi-Step Onboarding Workflow
 
-| US AQI Range | Category | Color Indicator | Alert & Guidance |
-|---|---|---|---|
-| **0 – 50** | **Good** | Emerald (`#059669`) | Air quality is considered satisfactory; poses little or no risk. Ideal for outdoor activity. |
-| **51 – 100** | **Moderate** | Amber (`#D97706`) | Air quality is acceptable. Unusually sensitive individuals should monitor conditions. |
-| **101 – 150** | **Unhealthy for Sensitive Groups** | Orange (`#EA580C`) | Children, elderly, and individuals with respiratory conditions should reduce prolonged outdoor exertion. |
-| **151 – 200** | **Unhealthy** | Red (`#DC2626`) | Everyone may begin to experience health effects. Keep windows sealed during morning smog hours; wear N95 in open transit. |
-| **201 – 300** | **Very Unhealthy** | Purple (`#7C3AED`) | Health alert: Significant risk of adverse effects for everyone. Avoid unnecessary outdoor exertion; run indoor HEPA filters. |
-| **301 – 500+** | **Hazardous** | Maroon (`#581C87`) | Health warning of emergency conditions. Stay indoors, seal gaps, and minimize outdoor exposure. |
+The Phase 3 onboarding experience establishes the lifestyle profile later ingested by the GenAI recommendation engine:
+
+1. **Step 1: Basic Information**:
+   - Full name, age group (`Below 12`, `12–17`, `18–35`, `36–60`, `Above 60`).
+   - Integrated Open-Meteo location search with Indian urban station quick-picks.
+   - Total household size slider.
+2. **Step 2: Household Demographics**:
+   - Member count breakdown: Children (<12), Teenagers (12–17), Adults (18–60), Elderly (>60).
+   - Real-time consistency verification: validates that `children + teens + adults + elderly === household_size`.
+3. **Step 3: Lifestyle & Commute**:
+   - Occupation category (`Student`, `Working professional`, `Work from home`, `Homemaker`, `Other`).
+   - Primary commute vehicle (`Two-wheeler`, `Car`, `Public transit`, `Walking`, `Cycling`, `Other`).
+   - Daily commute distance, peak commute travel window, average outdoor hours, exercise frequency.
+4. **Step 4: Environmental Preferences**:
+   - Work environment (`Indoor`, `Outdoor`, `Mixed`).
+   - Air purifier ownership toggle.
+   - Multi-select sustainability interests (EV adoption, solar energy, urban greening, public transit).
+   - Primary environmental concerns (winter smog, respiratory vulnerabilities, vehicle fumes, industrial emissions).
+5. **Step 5: Profile Review & Activation**:
+   - Consolidated preview of all 4 sections with single-click edit shortcuts.
+   - Atomic database commit via `POST /api/users/onboarding`.
+   - Direct launch into the personalized PavitraAir dashboard.
 
 ---
 
 ## 5. API Endpoints
 
-### Air Quality (`/api/air-quality`)
-- **`GET /api/air-quality/current`**
-  - **Query Params**: `latitude` (float), `longitude` (float), `location` (string optional)
-  - **Response**: Live US AQI, category, $PM_{2.5}$, $PM_{10}$, $CO$, $NO_2$, $SO_2$, $O_3$, temperature, humidity, wind vectors, rule-based insight, and transparent data source metadata.
-- **`GET /api/air-quality/forecast`**
-  - **Query Params**: `latitude` (float), `longitude` (float), `forecast_days` (int 1–5)
-  - **Response**: Hourly forecasted US AQI, $PM_{2.5}$, and $PM_{10}$ up to 5 days.
-- **`GET /api/air-quality/history`**
-  - **Query Params**: `latitude` (float), `longitude` (float), `past_days` (int 1–7)
-  - **Response**: Historical hourly pollution records from atmospheric reanalysis models.
+### Authentication (`/api/auth`)
+| Method | Endpoint | Description | Auth Required |
+|---|---|---|---|
+| `POST` | `/api/auth/register` | Register new user with hashed password (bcrypt) and return JWT. | No |
+| `POST` | `/api/auth/login` | Authenticate credentials and return signed JWT token. | No |
+| `POST` | `/api/auth/logout` | Terminate client authentication session. | No |
+| `GET` | `/api/auth/me` | Retrieve authenticated user record, profile, household, and lifestyle. | **Yes** (Bearer) |
 
-### Weather (`/api/weather`)
-- **`GET /api/weather/current`**
-  - **Query Params**: `latitude` (float), `longitude` (float)
-  - **Response**: Temperature (°C), apparent temperature (°C), relative humidity (%), wind speed (km/h), wind direction (degrees and 16-point compass), weather description, and WMO code.
-- **`GET /api/weather/forecast`**
-  - **Query Params**: `latitude` (float), `longitude` (float), `forecast_days` (int 1–7)
-  - **Response**: Hourly weather forecast for temperature, humidity, and wind.
+### User Profile & Lifestyle (`/api/users`)
+| Method | Endpoint | Description | Auth Required |
+|---|---|---|---|
+| `GET` | `/api/users/profile` | Retrieve demographic, location coordinates, and household size. | **Yes** (Bearer) |
+| `PUT` | `/api/users/profile` | Update user personal details and primary location. | **Yes** (Bearer) |
+| `GET` | `/api/users/onboarding` | Fetch current onboarding completion status. | **Yes** (Bearer) |
+| `POST` | `/api/users/onboarding` | Atomically submit multi-step onboarding profile. | **Yes** (Bearer) |
+| `PUT` | `/api/users/onboarding` | Update onboarding configuration. | **Yes** (Bearer) |
+| `GET` | `/api/users/household` | Retrieve family age demographic counts. | **Yes** (Bearer) |
+| `PUT` | `/api/users/household` | Update household members breakdown and sync total size. | **Yes** (Bearer) |
+| `GET` | `/api/users/preferences` | Retrieve commuting habits, work environment, and concerns. | **Yes** (Bearer) |
+| `PUT` | `/api/users/preferences` | Update lifestyle and sustainability preferences. | **Yes** (Bearer) |
 
-### Locations (`/api/locations`)
-- **`GET /api/locations/search`**
-  - **Query Params**: `query` (string), `count` (int optional, default 10)
-  - **Response**: Matching cities with state, country, latitude, and longitude, prioritizing Indian urban hubs.
-- **`GET /api/locations/default`**
-  - **Response**: Curated list of major Indian urban centers (Ahmedabad, New Delhi, Mumbai, Bengaluru, Kolkata, Hyderabad, Pune, Chennai, Jaipur, Lucknow, Chandigarh, Bhopal).
-
-### System (`/api`)
-- **`GET /api/health`**: Diagnostic check verifying database connectivity, environment, and server vitals.
-
----
-
-## 6. Installation & Execution Guide
-
-### Prerequisites
-- Node.js (v18.0.0 or higher) & npm
-- Python (v3.10 or higher)
+### Environmental Intelligence (`/api/air-quality` & `/api/weather`)
+| Method | Endpoint | Description | Auth Required |
+|---|---|---|---|
+| `GET` | `/api/air-quality/current` | Live US AQI, $PM_{2.5}, PM_{10}$, trace gases ($CO, NO_2, SO_2, O_3$). | No |
+| `GET` | `/api/air-quality/forecast` | Multi-day hourly air quality forecasts up to 5 days. | No |
+| `GET` | `/api/air-quality/history` | Historical reanalysis model trend data (past 1–7 days). | No |
+| `GET` | `/api/weather/current` | Temperature, apparent temp, humidity, wind vectors & compass. | No |
+| `GET` | `/api/weather/forecast` | Hourly atmospheric weather forecasts. | No |
+| `GET` | `/api/locations/search` | Open-Meteo Geocoding search prioritizing Indian cities. | No |
+| `GET` | `/api/locations/default` | Curated Indian metropolitan stations. | No |
 
 ---
 
-### Backend Setup
+## 6. Security & Privacy Architecture
 
-1. **Navigate to the backend directory**:
-   ```bash
-   cd backend
-   ```
-
-2. **Create and activate a virtual environment**:
-   - **Windows**:
-     ```powershell
-     python -m venv venv
-     .\venv\Scripts\activate
-     ```
-   - **Linux / macOS**:
-     ```bash
-     python3 -m venv venv
-     source venv/bin/activate
-     ```
-
-3. **Install dependencies**:
-   ```bash
-   pip install -r requirements.txt
-   ```
-
-4. **Run Database Migrations (Alembic)**:
-   ```bash
-   alembic upgrade head
-   ```
-
-5. **Start the FastAPI Backend**:
-   ```bash
-   uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
-   ```
-   - **Interactive API Docs (Swagger UI)**: [http://localhost:8000/api/docs](http://localhost:8000/api/docs)
-   - **Health Check Endpoint**: [http://localhost:8000/api/health](http://localhost:8000/api/health)
-
-6. **Run Backend Automated Tests**:
-   ```bash
-   pytest tests -v
-   ```
+1. **Password Encryption**: Passwords are never stored in plaintext. They are salted with 12 rounds of bcrypt. Password hashes are excluded from all Pydantic serialization schemas.
+2. **Password Strength Policy**: Enforces a minimum of 8 characters, requiring at least one letter and one numeric digit.
+3. **Stateless JWT Tokens**: Signed using HMAC-SHA256 (`HS256`) with configurable expiration (`ACCESS_TOKEN_EXPIRE_MINUTES`). The secret key is loaded exclusively from environment variables.
+4. **Strict User Isolation**: All `/api/users/*` endpoints extract the user identity directly from the decoded JWT payload. Users cannot view, modify, or probe other users' personal profiles.
+5. **No Medical Diagnoses**: The platform collects demographic age ranges and lifestyle exposure factors only; sensitive health records or clinical diagnoses are intentionally excluded.
 
 ---
 
-### Frontend Setup
+## 7. Testing Suites
 
-1. **Navigate to the frontend directory**:
-   ```bash
-   cd frontend
-   ```
+### Run Backend Unit & Integration Tests (31 passed)
+```powershell
+cd D:\PavitraAir\backend
+.\venv\Scripts\python -m pytest tests -v
+```
 
-2. **Install npm dependencies**:
-   ```bash
-   npm install
-   ```
+### Run Frontend Unit & Integration Tests (16 passed)
+```powershell
+cd D:\PavitraAir\frontend
+npm test
+```
 
-3. **Start the Development Server**:
-   ```bash
-   npm run dev
-   ```
-   Open your browser to: [http://localhost:5173](http://localhost:5173)
-
-4. **Run Frontend Automated Tests**:
-   ```bash
-   npm run test
-   ```
-
-5. **Compile Production Bundle**:
-   ```bash
-   npm run build
-   ```
+### Run TypeScript & Production Build Verification
+```powershell
+cd D:\PavitraAir\frontend
+npm run build
+```
 
 ---
 
-## 7. Features Intentionally Deferred (Phase 3 & Beyond)
+## 8. Development Setup & Launch Instructions
 
-1. **Gemini / GenAI Personal Assistant**: Direct LLM conversational agent and automated personalized advisory synthesis will be integrated in Phase 3.
-2. **Physical Monitoring-Station Hardware Ingestion**: Real-time physical sensor IoT streams and CPCB station scraping.
-3. **What-If Urban Simulator**: Interactive traffic policy and meteorological simulation engine.
-4. **Community Challenges & Social Leagues**: Neighborhood challenge gamification and leaderboards.
+### 1. Backend Service
+```powershell
+cd D:\PavitraAir\backend
+.\venv\Scripts\python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
+```
+- Interactive Swagger Documentation: `http://localhost:8000/api/docs`
+- Redoc Documentation: `http://localhost:8000/api/redoc`
+
+### 2. Frontend Application
+```powershell
+cd D:\PavitraAir\frontend
+npm run dev
+```
+- Web Application: `http://localhost:5173`

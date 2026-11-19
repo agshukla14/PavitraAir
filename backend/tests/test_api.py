@@ -67,7 +67,7 @@ def test_root_endpoint():
     data = response.json()
     assert data["platform"] == "PavitraAir API"
     assert data["status"] == "operational"
-    assert "Phase 2" in data["phase"]
+    assert "Phase" in data["phase"]
 
 
 def test_health_endpoint():

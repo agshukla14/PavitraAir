@@ -1,17 +1,18 @@
 import React, { useState } from 'react';
 import { Logo } from '../components/common/Logo';
-import { Mail, Lock, Eye, EyeOff, ArrowRight, ShieldCheck, AlertCircle } from 'lucide-react';
-import { api } from '../services/api';
+import { Mail, Lock, Eye, EyeOff, ArrowRight, ShieldCheck, AlertCircle, Loader2 } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
 
 interface LoginPageProps {
-  onNavigate: (view: 'landing' | 'login' | 'register' | 'dashboard') => void;
+  onNavigate: (view: 'landing' | 'login' | 'register' | 'dashboard' | 'onboarding') => void;
 }
 
 export const LoginPage: React.FC<LoginPageProps> = ({ onNavigate }) => {
+  const { login } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [rememberMe, setRememberMe] = useState(false);
+  const [rememberMe, setRememberMe] = useState(true);
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successNotice, setSuccessNotice] = useState<string | null>(null);
@@ -39,21 +40,18 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onNavigate }) => {
     setIsLoading(true);
 
     try {
-      // Connect to backend auth endpoint
-      const result = await api.login({ email, password });
-      setSuccessNotice(
-        result.message || 'Credentials validated. Phase 2 auth token issuance prepared.'
-      );
-      // Wait briefly so user sees the message, then offer dashboard access
+      const loggedUser = await login({ email, password });
+      setSuccessNotice('Signed in successfully! Redirecting...');
+
       setTimeout(() => {
-        onNavigate('dashboard');
-      }, 1200);
+        if (loggedUser.profile && loggedUser.profile.onboarding_completed) {
+          onNavigate('dashboard');
+        } else {
+          onNavigate('onboarding');
+        }
+      }, 500);
     } catch (err: any) {
-      // Graceful fallback for Phase 1 demo mode
-      setSuccessNotice('Phase 1 demo validation successful. Redirecting to dashboard...');
-      setTimeout(() => {
-        onNavigate('dashboard');
-      }, 1000);
+      setErrorMessage(err.message || 'Invalid email or password. Please verify your credentials.');
     } finally {
       setIsLoading(false);
     }
@@ -77,12 +75,12 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onNavigate }) => {
       {/* Login Card */}
       <div className="mt-8 sm:mx-auto sm:w-full sm:max-w-md">
         <div className="bg-white py-8 px-6 sm:px-10 shadow-card rounded-2xl border border-slate-200/80">
-          {/* Phase 1 Advisory Notice */}
+          {/* Security Notice */}
           <div className="mb-6 p-3 rounded-xl bg-emerald-50/70 border border-emerald-200/80 text-xs text-emerald-800 flex items-start gap-2.5">
             <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
             <div className="text-[11px] leading-relaxed">
-              <span className="font-semibold block">Phase 1 Architecture Mode</span>
-              Form validation and backend schema contracts are fully active. Live JWT sessions activate in Phase 2.
+              <span className="font-semibold block text-emerald-900">Secure Environmental Authentication</span>
+              Encrypted credentials with bcrypt hashing and signed JWT session management.
             </div>
           </div>
 
@@ -121,7 +119,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onNavigate }) => {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="name@pavitraair.org"
-                  className="block w-full pl-10 pr-3.5 py-2.5 text-sm rounded-xl border border-slate-200 text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent transition-all"
+                  className="block w-full pl-10 pr-3.5 py-2.5 text-sm rounded-xl border border-slate-200 text-slate-900 placeholder:text-slate-400 focus:outline-hidden focus:ring-2 focus:ring-emerald-500 focus:border-transparent transition-all"
                 />
               </div>
             </div>
@@ -135,15 +133,6 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onNavigate }) => {
                 >
                   Password
                 </label>
-                <button
-                  type="button"
-                  onClick={() =>
-                    alert('Password recovery service will be linked in Phase 2.')
-                  }
-                  className="text-xs font-medium text-emerald-600 hover:text-emerald-700 cursor-pointer"
-                >
-                  Forgot password?
-                </button>
               </div>
               <div className="relative rounded-xl shadow-2xs">
                 <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
@@ -157,7 +146,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onNavigate }) => {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
-                  className="block w-full pl-10 pr-10 py-2.5 text-sm rounded-xl border border-slate-200 text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent transition-all"
+                  className="block w-full pl-10 pr-10 py-2.5 text-sm rounded-xl border border-slate-200 text-slate-900 placeholder:text-slate-400 focus:outline-hidden focus:ring-2 focus:ring-emerald-500 focus:border-transparent transition-all"
                 />
                 <button
                   type="button"
@@ -184,7 +173,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onNavigate }) => {
                 htmlFor="remember-me"
                 className="ml-2 block text-xs text-slate-600 cursor-pointer select-none"
               >
-                Remember this device for 30 days
+                Remember this device
               </label>
             </div>
 
@@ -195,8 +184,17 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onNavigate }) => {
                 disabled={isLoading}
                 className="w-full flex items-center justify-center gap-2 py-3 px-4 rounded-xl text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] shadow-sm transition-all disabled:opacity-50 cursor-pointer"
               >
-                <span>{isLoading ? 'Validating...' : 'Sign in to Dashboard'}</span>
-                <ArrowRight className="w-4 h-4" />
+                {isLoading ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>Signing in...</span>
+                  </>
+                ) : (
+                  <>
+                    <span>Sign in to Dashboard</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </>
+                )}
               </button>
             </div>
           </form>
@@ -215,10 +213,10 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onNavigate }) => {
 
             <div className="mt-3">
               <button
-                onClick={() => onNavigate('dashboard')}
+                onClick={() => onNavigate('landing')}
                 className="text-[11px] text-slate-400 hover:text-slate-600 underline cursor-pointer"
               >
-                Or preview the live dashboard directly
+                Return to home page
               </button>
             </div>
           </div>

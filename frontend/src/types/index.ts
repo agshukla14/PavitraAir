@@ -163,3 +163,127 @@ export interface ApiResponse<T> {
   message: string;
   data: T;
 }
+
+// ==========================================
+// Phase 3: User Profiling, Auth & Onboarding
+// ==========================================
+
+export type AgeGroup =
+  | 'Below 12'
+  | '12–17'
+  | '18–35'
+  | '36–60'
+  | 'Above 60';
+
+export type OccupationType =
+  | 'Student'
+  | 'Working professional'
+  | 'Work from home'
+  | 'Homemaker'
+  | 'Other';
+
+export type TransportationMethod =
+  | 'Two-wheeler'
+  | 'Car'
+  | 'Public transportation'
+  | 'Walking'
+  | 'Cycling'
+  | 'Other';
+
+export type CommuteDistance =
+  | 'Below 5 km'
+  | '5–10 km'
+  | '10–20 km'
+  | 'Above 20 km';
+
+export interface UserProfile {
+  id: number;
+  user_id: number;
+  age_group?: AgeGroup | string | null;
+  city?: string | null;
+  state?: string | null;
+  country?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  household_size?: number | null;
+  onboarding_completed: boolean;
+  location?: string | null;
+  created_at: string;
+  updated_at?: string | null;
+}
+
+export interface HouseholdMember {
+  id?: number;
+  user_id?: number;
+  children_count: number;
+  teenagers_count: number;
+  adults_count: number;
+  elderly_count: number;
+  total_count: number;
+}
+
+export interface LifestylePreference {
+  id?: number;
+  user_id?: number;
+  occupation?: OccupationType | string | null;
+  transportation_method?: TransportationMethod | string | null;
+  commute_distance?: CommuteDistance | string | null;
+  outdoor_time?: string | null;
+  exercise_frequency?: string | null;
+  commute_time?: string | null;
+  work_environment?: 'Indoor' | 'Outdoor' | 'Mixed' | string | null;
+  has_air_purifier: boolean;
+  sustainability_interests: string[];
+  environmental_concerns: string[];
+}
+
+export interface User {
+  id: number;
+  email: string;
+  full_name: string;
+  is_active: boolean;
+  created_at: string;
+  profile?: UserProfile | null;
+  household?: HouseholdMember | null;
+  lifestyle?: LifestylePreference | null;
+}
+
+export interface AuthResponse {
+  access_token: string;
+  token_type: string;
+  expires_in: number;
+  user: User;
+}
+
+export interface OnboardingPayload {
+  basic_info: {
+    full_name?: string;
+    age_group: string;
+    city: string;
+    state?: string;
+    country?: string;
+    latitude?: number;
+    longitude?: number;
+    household_size: number;
+  };
+  household: {
+    children_count: number;
+    teenagers_count: number;
+    adults_count: number;
+    elderly_count: number;
+  };
+  lifestyle: {
+    occupation: string;
+    transportation_method: string;
+    commute_distance: string;
+    outdoor_time?: string;
+    exercise_frequency?: string;
+    commute_time?: string;
+  };
+  environmental: {
+    work_environment?: string;
+    has_air_purifier: boolean;
+    sustainability_interests: string[];
+    environmental_concerns: string[];
+  };
+}

@@ -29,6 +29,7 @@ class Settings(BaseSettings):
     # Security
     SECRET_KEY: str = "pavitra-air-dev-secret-key-change-in-production"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24  # 1 day
+    JWT_ALGORITHM: str = "HS256"
 
     @field_validator("BACKEND_CORS_ORIGINS", mode="before")
     @classmethod

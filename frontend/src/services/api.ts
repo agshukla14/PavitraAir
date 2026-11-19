@@ -6,32 +6,79 @@ import {
   LocationItem,
   BackendHealth,
   ApiResponse,
+  User,
+  UserProfile,
+  HouseholdMember,
+  LifestylePreference,
+  AuthResponse,
+  OnboardingPayload,
 } from '../types';
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || '';
+const TOKEN_STORAGE_KEY = 'pavitraair_token';
 
 class ApiClient {
   private base: string;
+  private token: string | null = null;
 
   constructor(baseUrl: string) {
     this.base = baseUrl;
+    // Load persisted token from storage if available
+    try {
+      this.token = localStorage.getItem(TOKEN_STORAGE_KEY);
+    } catch {
+      this.token = null;
+    }
+  }
+
+  public setToken(token: string | null) {
+    this.token = token;
+    try {
+      if (token) {
+        localStorage.setItem(TOKEN_STORAGE_KEY, token);
+      } else {
+        localStorage.removeItem(TOKEN_STORAGE_KEY);
+      }
+    } catch (e) {
+      console.warn('Could not persist auth token:', e);
+    }
+  }
+
+  public getToken(): string | null {
+    if (!this.token) {
+      try {
+        this.token = localStorage.getItem(TOKEN_STORAGE_KEY);
+      } catch {
+        this.token = null;
+      }
+    }
+    return this.token;
   }
 
   private async request<T>(endpoint: string, options?: RequestInit): Promise<T> {
     const url = `${this.base}${endpoint}`;
+    const token = this.getToken();
+
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(options?.headers as Record<string, string> || {}),
+    };
+
     try {
       const response = await fetch(url, {
-        headers: {
-          'Content-Type': 'application/json',
-          Accept: 'application/json',
-          ...(options?.headers || {}),
-        },
         ...options,
+        headers,
       });
 
       if (!response.ok) {
         const errorBody = await response.json().catch(() => ({}));
-        throw new Error(errorBody.detail || errorBody.message || `API error: ${response.status} ${response.statusText}`);
+        const message =
+          errorBody.detail ||
+          errorBody.message ||
+          `API error: ${response.status} ${response.statusText}`;
+        throw new Error(message);
       }
 
       return await response.json();
@@ -52,7 +99,7 @@ class ApiClient {
         status: 'offline',
         app_name: 'PavitraAir API',
         tagline: 'Breathe Pure. Live Better.',
-        version: '2.0.0',
+        version: '3.0.0',
         environment: 'offline',
         database_connected: false,
         database_error: (error as Error).message || 'Backend server is not reachable.',
@@ -60,9 +107,10 @@ class ApiClient {
     }
   }
 
-  /**
-   * Fetch current real-time air quality metrics from Open-Meteo
-   */
+  // ==========================================
+  // Air Quality & Weather Telemetry (Phase 2)
+  // ==========================================
+
   async getCurrentAirQuality(params: {
     latitude?: number;
     longitude?: number;
@@ -82,16 +130,10 @@ class ApiClient {
     return await this.request<ApiResponse<AirQualityData>>(`/api/air-quality/current${qs}`);
   }
 
-  /**
-   * Backward-compatible helper for Phase 1
-   */
   async getCurrentAqi(location: string): Promise<ApiResponse<AirQualityData>> {
     return this.getCurrentAirQuality({ location });
   }
 
-  /**
-   * Fetch hourly air quality forecast up to 5 days
-   */
   async getAirQualityForecast(
     latitude: number,
     longitude: number,
@@ -102,9 +144,6 @@ class ApiClient {
     );
   }
 
-  /**
-   * Fetch historical air quality trends (past N days)
-   */
   async getAirQualityHistory(
     latitude: number,
     longitude: number,
@@ -115,9 +154,6 @@ class ApiClient {
     );
   }
 
-  /**
-   * Fetch current weather metrics (temperature, humidity, wind, conditions)
-   */
   async getCurrentWeather(
     latitude: number,
     longitude: number
@@ -127,9 +163,6 @@ class ApiClient {
     );
   }
 
-  /**
-   * Search locations using Open-Meteo Geocoding
-   */
   async searchLocations(
     query: string,
     count: number = 10
@@ -140,26 +173,138 @@ class ApiClient {
     );
   }
 
-  /**
-   * Get default curated Indian urban stations
-   */
   async getDefaultLocations(): Promise<ApiResponse<LocationItem[]>> {
     return await this.request<ApiResponse<LocationItem[]>>('/api/locations/default');
   }
 
-  /**
-   * Phase 1 Auth endpoints (retained)
-   */
-  async register(data: { full_name: string; email: string; password: string }) {
-    return await this.request<ApiResponse<any>>('/api/auth/register', {
+  // ==========================================
+  // Authentication Endpoints (Phase 3)
+  // ==========================================
+
+  async register(data: {
+    full_name: string;
+    email: string;
+    password: string;
+  }): Promise<ApiResponse<AuthResponse>> {
+    const res = await this.request<ApiResponse<AuthResponse>>('/api/auth/register', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+    if (res.data?.access_token) {
+      this.setToken(res.data.access_token);
+    }
+    return res;
+  }
+
+  async login(data: {
+    email: string;
+    password: string;
+  }): Promise<ApiResponse<AuthResponse>> {
+    const res = await this.request<ApiResponse<AuthResponse>>('/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+    if (res.data?.access_token) {
+      this.setToken(res.data.access_token);
+    }
+    return res;
+  }
+
+  async logout(): Promise<ApiResponse<any>> {
+    try {
+      await this.request<ApiResponse<any>>('/api/auth/logout', { method: 'POST' });
+    } catch {
+      // Proceed even if network fails
+    } finally {
+      this.setToken(null);
+    }
+    return { success: true, message: 'Logged out successfully.', data: null };
+  }
+
+  async getCurrentUser(): Promise<ApiResponse<User>> {
+    return await this.request<ApiResponse<User>>('/api/auth/me');
+  }
+
+  // ==========================================
+  // Profile, Onboarding & Preferences (Phase 3)
+  // ==========================================
+
+  async getUserProfile(): Promise<ApiResponse<UserProfile>> {
+    return await this.request<ApiResponse<UserProfile>>('/api/users/profile');
+  }
+
+  async updateUserProfile(data: {
+    full_name?: string;
+    age_group?: string;
+    city?: string;
+    state?: string;
+    country?: string;
+    latitude?: number;
+    longitude?: number;
+    household_size?: number;
+  }): Promise<ApiResponse<User>> {
+    return await this.request<ApiResponse<User>>('/api/users/profile', {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    });
+  }
+
+  async getOnboardingStatus(): Promise<
+    ApiResponse<{ onboarding_completed: boolean; user: User }>
+  > {
+    return await this.request<
+      ApiResponse<{ onboarding_completed: boolean; user: User }>
+    >('/api/users/onboarding');
+  }
+
+  async submitOnboarding(data: OnboardingPayload): Promise<ApiResponse<User>> {
+    return await this.request<ApiResponse<User>>('/api/users/onboarding', {
       method: 'POST',
       body: JSON.stringify(data),
     });
   }
 
-  async login(data: { email: string; password: string }) {
-    return await this.request<ApiResponse<any>>('/api/auth/login', {
-      method: 'POST',
+  async updateOnboarding(data: OnboardingPayload): Promise<ApiResponse<User>> {
+    return await this.request<ApiResponse<User>>('/api/users/onboarding', {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    });
+  }
+
+  async getUserHousehold(): Promise<ApiResponse<HouseholdMember>> {
+    return await this.request<ApiResponse<HouseholdMember>>('/api/users/household');
+  }
+
+  async updateUserHousehold(data: {
+    children_count: number;
+    teenagers_count: number;
+    adults_count: number;
+    elderly_count: number;
+  }): Promise<ApiResponse<HouseholdMember>> {
+    return await this.request<ApiResponse<HouseholdMember>>('/api/users/household', {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    });
+  }
+
+  async getUserPreferences(): Promise<ApiResponse<LifestylePreference>> {
+    return await this.request<ApiResponse<LifestylePreference>>('/api/users/preferences');
+  }
+
+  async updateUserPreferences(data: {
+    occupation?: string;
+    transportation_method?: string;
+    commute_distance?: string;
+    outdoor_time?: string;
+    exercise_frequency?: string;
+    commute_time?: string;
+    work_environment?: string;
+    has_air_purifier?: boolean;
+    sustainability_interests?: string[];
+    environmental_concerns?: string[];
+  }): Promise<ApiResponse<LifestylePreference>> {
+    return await this.request<ApiResponse<LifestylePreference>>('/api/users/preferences', {
+      method: 'PUT',
       body: JSON.stringify(data),
     });
   }

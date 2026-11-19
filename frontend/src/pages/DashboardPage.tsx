@@ -8,8 +8,10 @@ import { CleanAirGoalsCard } from '../components/dashboard/CleanAirGoalsCard';
 import { WeeklyAqiChart } from '../components/dashboard/WeeklyAqiChart';
 import { PollutionAlertBanner } from '../components/dashboard/PollutionAlertBanner';
 import { LocationSearchModal } from '../components/dashboard/LocationSearchModal';
+import { SettingsView } from '../components/dashboard/SettingsView';
 import { PlaceholderViews } from './PlaceholderViews';
 import { DEMO_RECOMMENDATIONS, DEMO_CLEAN_AIR_GOALS } from '../services/mockData';
+import { useAuth } from '../context/AuthContext';
 import {
   AirQualityData,
   WeatherData,
@@ -29,6 +31,12 @@ import {
   Search,
   ExternalLink,
   ShieldAlert,
+  LogOut,
+  Settings as SettingsIcon,
+  Briefcase,
+  Car,
+  Users,
+  CheckCircle2,
 } from 'lucide-react';
 
 interface DashboardPageProps {
@@ -46,9 +54,25 @@ const DEFAULT_LOCATION: LocationItem = {
 };
 
 export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigateLanding }) => {
+  const { user, logout } = useAuth();
   const [activeTab, setActiveTab] = useState<SidebarTab>('dashboard');
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
-  const [selectedLocation, setSelectedLocation] = useState<LocationItem>(DEFAULT_LOCATION);
+
+  // Initialize selected location with user's saved profile if available
+  const [selectedLocation, setSelectedLocation] = useState<LocationItem>(() => {
+    if (user?.profile?.latitude && user?.profile?.longitude && user?.profile?.city) {
+      return {
+        name: user.profile.city,
+        state: user.profile.state || '',
+        country: user.profile.country || 'India',
+        latitude: user.profile.latitude,
+        longitude: user.profile.longitude,
+        display_name: `${user.profile.city}${user.profile.state ? ', ' + user.profile.state : ''}, ${user.profile.country || 'India'}`,
+      };
+    }
+    return DEFAULT_LOCATION;
+  });
+
   const [isLocationModalOpen, setIsLocationModalOpen] = useState(false);
 
   // Live environmental data states
@@ -62,6 +86,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigateLanding 
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [backendHealth, setBackendHealth] = useState<BackendHealth | null>(null);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [profileDropdownOpen, setProfileDropdownOpen] = useState(false);
 
   // Dynamic greeting based on current local hour
   const getGreeting = () => {
@@ -77,6 +102,30 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigateLanding 
     day: 'numeric',
     year: 'numeric',
   }).format(new Date());
+
+  // Initials for avatar
+  const initials = user?.full_name
+    ? user.full_name
+        .split(' ')
+        .map((n) => n[0])
+        .join('')
+        .slice(0, 2)
+        .toUpperCase()
+    : 'PA';
+
+  // Sync selected location when user profile changes
+  useEffect(() => {
+    if (user?.profile?.latitude && user?.profile?.longitude && user?.profile?.city) {
+      setSelectedLocation({
+        name: user.profile.city,
+        state: user.profile.state || '',
+        country: user.profile.country || 'India',
+        latitude: user.profile.latitude,
+        longitude: user.profile.longitude,
+        display_name: `${user.profile.city}${user.profile.state ? ', ' + user.profile.state : ''}, ${user.profile.country || 'India'}`,
+      });
+    }
+  }, [user?.profile?.city, user?.profile?.latitude, user?.profile?.longitude, user?.profile?.state, user?.profile?.country]);
 
   // Ping backend health
   useEffect(() => {
@@ -138,10 +187,11 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigateLanding 
           for (let i = 0; i < pastItems.length; i += 3) {
             const item = pastItems[i];
             if (item.us_aqi !== null && item.us_aqi !== undefined) {
-              const dt = new Date(item.time);
-              const label = dt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', weekday: 'short' });
+              const dateObj = new Date(item.time);
+              const dayStr = dateObj.toLocaleDateString('en-US', { weekday: 'short' });
+              const timeStr = dateObj.toLocaleTimeString('en-US', { hour: 'numeric', hour12: true });
               points.push({
-                day: label,
+                day: `${dayStr} ${timeStr}`,
                 time: item.time,
                 aqi: item.us_aqi,
                 pm25: item.pm25 || 0,
@@ -153,16 +203,17 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigateLanding 
           }
         }
 
-        // Add future forecast hours (sample every 3 hours)
+        // Add upcoming forecast hours
         if (fcRes.data?.hourly) {
           const fcItems = fcRes.data.hourly;
           for (let i = 0; i < fcItems.length; i += 3) {
             const item = fcItems[i];
             if (item.us_aqi !== null && item.us_aqi !== undefined) {
-              const dt = new Date(item.time);
-              const label = dt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', weekday: 'short' });
+              const dateObj = new Date(item.time);
+              const dayStr = dateObj.toLocaleDateString('en-US', { weekday: 'short' });
+              const timeStr = dateObj.toLocaleTimeString('en-US', { hour: 'numeric', hour12: true });
               points.push({
-                day: `${label} (fc)`,
+                day: `${dayStr} ${timeStr}`,
                 time: item.time,
                 aqi: item.us_aqi,
                 pm25: item.pm25 || 0,
@@ -177,13 +228,13 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigateLanding 
         if (points.length > 0) {
           setTimelinePoints(points);
         }
-      } catch (timelineErr) {
-        console.warn('Timeline fetch warning:', timelineErr);
+      } catch (trendErr) {
+        console.warn('Hourly trends fetch warning:', trendErr);
       }
     } catch (err: any) {
-      console.error('Failed to load real-time environmental data:', err);
+      console.error('Error fetching environmental telemetry:', err);
       setErrorMessage(
-        err.message || 'Environmental data service is currently unreachable. Please verify connection and retry.'
+        err.message || 'Could not connect to environmental data servers. Please check your network.'
       );
     } finally {
       setIsLoading(false);
@@ -191,10 +242,15 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigateLanding 
     }
   }, []);
 
-  // Trigger fetch when location changes
+  // Initial fetch and on location change
   useEffect(() => {
     fetchEnvironmentalData(selectedLocation);
   }, [selectedLocation, fetchEnvironmentalData]);
+
+  const handleLogout = async () => {
+    await logout();
+    onNavigateLanding();
+  };
 
   return (
     <div className="min-h-screen bg-[#F8FAFC] flex">
@@ -216,7 +272,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigateLanding 
             {/* Mobile Hamburger Button */}
             <button
               onClick={() => setMobileSidebarOpen(true)}
-              className="lg:hidden p-2 rounded-xl text-slate-600 hover:text-slate-900 hover:bg-slate-100 focus:outline-none"
+              className="lg:hidden p-2 rounded-xl text-slate-600 hover:text-slate-900 hover:bg-slate-100 focus:outline-hidden"
               aria-label="Open navigation menu"
             >
               <Menu className="w-5 h-5" />
@@ -225,7 +281,9 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigateLanding 
             {/* Greeting & Date */}
             <div>
               <h2 className="text-base sm:text-lg font-bold text-slate-900 flex items-center gap-2">
-                <span>{getGreeting()}, Aarav</span>
+                <span>
+                  {getGreeting()}, {user?.full_name ? user.full_name.split(' ')[0] : 'User'}
+                </span>
                 <span className="hidden sm:inline-block w-2 h-2 rounded-full bg-emerald-500"></span>
               </h2>
               <div className="flex items-center gap-1.5 text-xs text-slate-400">
@@ -313,19 +371,112 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigateLanding 
               )}
             </div>
 
-            {/* User Profile Avatar */}
-            <div className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-full bg-emerald-600 text-white font-bold flex items-center justify-center text-xs shadow-xs">
-                AS
-              </div>
+            {/* User Profile Avatar & Dropdown */}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setProfileDropdownOpen(!profileDropdownOpen)}
+                className="w-8 h-8 rounded-full bg-emerald-600 text-white font-bold flex items-center justify-center text-xs shadow-xs hover:ring-2 hover:ring-emerald-400 transition-all cursor-pointer"
+                aria-label="User account menu"
+              >
+                {initials}
+              </button>
+
+              {profileDropdownOpen && (
+                <div className="absolute right-0 mt-2 w-56 bg-white rounded-2xl shadow-xl border border-slate-200 p-2 z-50 text-xs animate-in fade-in slide-in-from-top-2">
+                  <div className="px-3 py-2 border-b border-slate-100">
+                    <div className="font-bold text-slate-900 truncate">{user?.full_name || 'User Account'}</div>
+                    <div className="text-[11px] text-slate-400 truncate">{user?.email || 'Authenticated User'}</div>
+                  </div>
+
+                  <div className="py-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveTab('settings');
+                        setProfileDropdownOpen(false);
+                      }}
+                      className="w-full px-3 py-2 text-left text-slate-700 hover:bg-slate-50 rounded-lg flex items-center gap-2 cursor-pointer"
+                    >
+                      <SettingsIcon className="w-3.5 h-3.5 text-slate-500" />
+                      <span>Profile & Settings</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setProfileDropdownOpen(false);
+                        handleLogout();
+                      }}
+                      className="w-full px-3 py-2 text-left text-rose-600 hover:bg-rose-50 rounded-lg flex items-center gap-2 cursor-pointer"
+                    >
+                      <LogOut className="w-3.5 h-3.5 text-rose-500" />
+                      <span>Sign Out</span>
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         </header>
 
         {/* Page Content Body */}
-        <main className="flex-1 p-4 sm:p-8 max-w-7xl w-full mx-auto space-y-8">
+        <main className="flex-1 p-4 sm:p-8 max-w-7xl w-full mx-auto space-y-6">
           {activeTab === 'dashboard' ? (
             <>
+              {/* Personalized Profile Summary Strip */}
+              {user && (
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 p-3.5 rounded-2xl bg-white border border-slate-200/80 shadow-2xs text-xs">
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
+                      <Briefcase className="w-4 h-4" />
+                    </div>
+                    <div className="truncate">
+                      <span className="text-[10px] text-slate-400 block font-medium">Occupation</span>
+                      <span className="font-semibold text-slate-800 truncate block">
+                        {user.lifestyle?.occupation || 'Not configured'}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-8 h-8 rounded-xl bg-sky-50 text-sky-700 flex items-center justify-center shrink-0">
+                      <Car className="w-4 h-4" />
+                    </div>
+                    <div className="truncate">
+                      <span className="text-[10px] text-slate-400 block font-medium">Commute Mode</span>
+                      <span className="font-semibold text-slate-800 truncate block">
+                        {user.lifestyle?.transportation_method || 'Not configured'}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-8 h-8 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center shrink-0">
+                      <Users className="w-4 h-4" />
+                    </div>
+                    <div className="truncate">
+                      <span className="text-[10px] text-slate-400 block font-medium">Household</span>
+                      <span className="font-semibold text-slate-800 truncate block">
+                        {user.profile?.household_size || 1} {user.profile?.household_size === 1 ? 'member' : 'members'}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-8 h-8 rounded-xl bg-teal-50 text-teal-700 flex items-center justify-center shrink-0">
+                      <CheckCircle2 className="w-4 h-4" />
+                    </div>
+                    <div className="truncate">
+                      <span className="text-[10px] text-slate-400 block font-medium">Lifestyle Profile</span>
+                      <span className="font-semibold text-teal-800 truncate block">
+                        {user.profile?.onboarding_completed ? 'Fully Configured' : 'Setup Incomplete'}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              )}
+
               {/* Error State Banner with Retry */}
               {errorMessage && (
                 <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-rose-800 text-xs">
@@ -456,6 +607,8 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigateLanding 
                 </>
               )}
             </>
+          ) : activeTab === 'settings' ? (
+            <SettingsView onLocationUpdated={(loc) => setSelectedLocation(loc)} />
           ) : (
             <PlaceholderViews
               tab={activeTab}

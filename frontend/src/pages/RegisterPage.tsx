@@ -1,13 +1,14 @@
 import React, { useState } from 'react';
 import { Logo } from '../components/common/Logo';
-import { User, Mail, Lock, CheckCircle2, AlertCircle, ArrowRight, ShieldCheck } from 'lucide-react';
-import { api } from '../services/api';
+import { User, Mail, Lock, CheckCircle2, AlertCircle, ArrowRight, ShieldCheck, Loader2 } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
 
 interface RegisterPageProps {
-  onNavigate: (view: 'landing' | 'login' | 'register' | 'dashboard') => void;
+  onNavigate: (view: 'landing' | 'login' | 'register' | 'dashboard' | 'onboarding') => void;
 }
 
 export const RegisterPage: React.FC<RegisterPageProps> = ({ onNavigate }) => {
+  const { register } = useAuth();
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -33,7 +34,7 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({ onNavigate }) => {
     setErrorMessage(null);
     setSuccessNotice(null);
 
-    // Validation
+    // Frontend Validation
     if (!fullName.trim() || fullName.trim().length < 2) {
       setErrorMessage('Full name must be at least 2 characters long.');
       return;
@@ -50,6 +51,11 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({ onNavigate }) => {
       return;
     }
 
+    if (!/[A-Za-z]/.test(password) || !/\d/.test(password)) {
+      setErrorMessage('Password must contain at least one letter and one number.');
+      return;
+    }
+
     if (password !== confirmPassword) {
       setErrorMessage('Passwords do not match. Please verify.');
       return;
@@ -58,28 +64,19 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({ onNavigate }) => {
     setIsLoading(true);
 
     try {
-      // Connect to backend registration endpoint
-      const result = await api.register({
-        full_name: fullName,
-        email,
+      await register({
+        full_name: fullName.trim(),
+        email: email.trim().toLowerCase(),
         password,
       });
 
-      setSuccessNotice(
-        result.message || 'Account registration payload validated successfully!'
-      );
+      setSuccessNotice('Account created successfully! Launching onboarding wizard...');
 
       setTimeout(() => {
-        onNavigate('dashboard');
-      }, 1500);
+        onNavigate('onboarding');
+      }, 700);
     } catch (err: any) {
-      // Phase 1 demo mode fallback
-      setSuccessNotice(
-        'Account registration validated for Phase 1. Navigating to dashboard...'
-      );
-      setTimeout(() => {
-        onNavigate('dashboard');
-      }, 1200);
+      setErrorMessage(err.message || 'Failed to create account. Please try again.');
     } finally {
       setIsLoading(false);
     }
@@ -103,12 +100,12 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({ onNavigate }) => {
       {/* Register Card */}
       <div className="mt-8 sm:mx-auto sm:w-full sm:max-w-md">
         <div className="bg-white py-8 px-6 sm:px-10 shadow-card rounded-2xl border border-slate-200/80">
-          {/* Phase 1 Advisory */}
+          {/* Security Notice */}
           <div className="mb-6 p-3 rounded-xl bg-emerald-50/70 border border-emerald-200/80 text-xs text-emerald-800 flex items-start gap-2.5">
             <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
             <div className="text-[11px] leading-relaxed">
-              <span className="font-semibold block">PostgreSQL Schema Ready</span>
-              The Users & UserProfiles database entities and Alembic migrations are structured. Full auth hashing activates in Phase 2.
+              <span className="font-semibold block text-emerald-900">Private & Secure Environmental Profile</span>
+              Passwords are salted and hashed using bcrypt. Your profile data is private and never sold.
             </div>
           </div>
 
@@ -146,7 +143,7 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({ onNavigate }) => {
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
                   placeholder="Aarav Sharma"
-                  className="block w-full pl-10 pr-3.5 py-2.5 text-sm rounded-xl border border-slate-200 text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent transition-all"
+                  className="block w-full pl-10 pr-3.5 py-2.5 text-sm rounded-xl border border-slate-200 text-slate-900 placeholder:text-slate-400 focus:outline-hidden focus:ring-2 focus:ring-emerald-500 focus:border-transparent transition-all"
                 />
               </div>
             </div>
@@ -170,7 +167,7 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({ onNavigate }) => {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="name@example.com"
-                  className="block w-full pl-10 pr-3.5 py-2.5 text-sm rounded-xl border border-slate-200 text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent transition-all"
+                  className="block w-full pl-10 pr-3.5 py-2.5 text-sm rounded-xl border border-slate-200 text-slate-900 placeholder:text-slate-400 focus:outline-hidden focus:ring-2 focus:ring-emerald-500 focus:border-transparent transition-all"
                 />
               </div>
             </div>
@@ -181,7 +178,7 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({ onNavigate }) => {
                 htmlFor="password"
                 className="block text-xs font-semibold uppercase tracking-wider text-slate-700 mb-1.5"
               >
-                Password (min. 8 characters)
+                Password (min. 8 characters with letters & numbers)
               </label>
               <div className="relative rounded-xl shadow-2xs">
                 <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
@@ -194,7 +191,7 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({ onNavigate }) => {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
-                  className="block w-full pl-10 pr-3.5 py-2.5 text-sm rounded-xl border border-slate-200 text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent transition-all"
+                  className="block w-full pl-10 pr-3.5 py-2.5 text-sm rounded-xl border border-slate-200 text-slate-900 placeholder:text-slate-400 focus:outline-hidden focus:ring-2 focus:ring-emerald-500 focus:border-transparent transition-all"
                 />
               </div>
 
@@ -249,7 +246,7 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({ onNavigate }) => {
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
                   placeholder="••••••••"
-                  className={`block w-full pl-10 pr-3.5 py-2.5 text-sm rounded-xl border text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 transition-all ${
+                  className={`block w-full pl-10 pr-3.5 py-2.5 text-sm rounded-xl border text-slate-900 placeholder:text-slate-400 focus:outline-hidden focus:ring-2 focus:ring-emerald-500 transition-all ${
                     confirmPassword && confirmPassword !== password
                       ? 'border-rose-300 bg-rose-50/20'
                       : 'border-slate-200'
@@ -265,8 +262,17 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({ onNavigate }) => {
                 disabled={isLoading}
                 className="w-full flex items-center justify-center gap-2 py-3 px-4 rounded-xl text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] shadow-sm transition-all disabled:opacity-50 cursor-pointer"
               >
-                <span>{isLoading ? 'Creating Account...' : 'Register Account'}</span>
-                <ArrowRight className="w-4 h-4" />
+                {isLoading ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>Creating Account...</span>
+                  </>
+                ) : (
+                  <>
+                    <span>Register & Start Personalization</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </>
+                )}
               </button>
             </div>
           </form>
