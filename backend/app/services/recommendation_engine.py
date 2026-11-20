@@ -181,7 +181,7 @@ class RecommendationEngine:
 
         if not reply:
             source = "rule_based_fallback"
-            reply = self._generate_fallback_chat_reply(message, context)
+            reply = self._generate_fallback_chat_reply(message, context, history=history)
 
         context_used = {
             "location": context.get("environmental", {}).get("location"),
@@ -200,14 +200,20 @@ class RecommendationEngine:
             timestamp=datetime.now(timezone.utc).isoformat(),
         )
 
-    def _generate_fallback_chat_reply(self, message: str, context: Dict[str, Any]) -> str:
+    def _generate_fallback_chat_reply(
+        self,
+        message: str,
+        context: Dict[str, Any],
+        history: Optional[List[Dict[str, str]]] = None,
+    ) -> str:
         """
-        Deterministic, category-specific conversational fallback assistant for when Gemini
+        Deterministic, semantic-intent conversational fallback assistant for when Gemini
         is unconfigured or unavailable.
-        Generates direct answers, 3-5 structured recommendations with rationale and personalization,
-        environmental telemetry context, and safety limitations.
+        Understands arbitrary user phrasings, follow-up turns, scientific queries, feasibility decisions,
+        and provides direct answers, explanations, personalization, environmental context, and safety limits.
         """
-        msg = message.lower().strip()
+        raw_msg = message.strip()
+        msg = raw_msg.lower()
         env = context.get("environmental", {})
         prof = context.get("profile", {})
         ls = context.get("lifestyle", {})
@@ -217,6 +223,7 @@ class RecommendationEngine:
         aqi = env.get("aqi")
         cat = env.get("aqi_category") or "Moderate"
         pm25 = env.get("pm25")
+        pm10 = env.get("pm10")
         temp = env.get("temperature")
         weather_desc = env.get("weather_description") or "Fair"
         wind_spd = env.get("wind_speed")
@@ -246,66 +253,343 @@ class RecommendationEngine:
             env_context_block = (
                 f"\n\n---\n"
                 f"**Current Environmental Context ({loc})**:\n"
-                f"- **Air Quality**: {aqi_str} • {pm_str} (Open-Meteo model estimate)\n"
+                f"- **Air Quality**: {aqi_str} • {pm_str} (Open-Meteo numerical model estimate)\n"
                 f"- **Weather**: {temp_str}, {weather_desc} • {wind_str}\n"
-                f"- **Safety Notice**: Preventive lifestyle guidance based on US EPA AQI breakpoints; not clinical medical advice or diagnosis."
+                f"- **Safety Notice**: Preventive lifestyle advice based on US EPA AQI breakpoints; not clinical medical advice or diagnosis."
             )
         else:
+            aqi_str = "Elevated"
             env_context_block = (
                 f"\n\n---\n"
                 f"**Current Environmental Context ({loc})**:\n"
                 f"- **Telemetry Status**: Real-time atmospheric sensor data for this station is currently unavailable.\n"
-                f"- **Advisory Basis**: Recommendations reflect seasonal urban smog patterns and your lifestyle profile.\n"
+                f"- **Advisory Basis**: Guidance reflects seasonal winter urban smog patterns and your lifestyle profile.\n"
                 f"- **Safety Notice**: Preventive lifestyle guidance based on US EPA AQI breakpoints; not clinical medical advice or diagnosis."
             )
 
+        # Support follow-up continuity: check recent conversation history
+        prev_user_queries: List[str] = []
+        if history:
+            for turn in history:
+                role = (turn.get("role") or "").lower()
+                content = (turn.get("content") or "").lower().strip()
+                if role in ["user", "human"] and content and not content.startswith("hello"):
+                    prev_user_queries.append(content)
+
+        last_user_query = prev_user_queries[-1] if prev_user_queries else ""
+
+        # Check if current question is a follow-up pronoun/elliptical query
+        is_follow_up = any(msg.startswith(p) for p in ["what if", "what about", "how about", "and if", "instead", "why", "can i", "should i"]) or len(msg.split()) <= 4
+        effective_query = f"{last_user_query} {msg}" if (is_follow_up and last_user_query) else msg
+
         # -------------------------------------------------------------
-        # Category 1: Exposure Reduction / Smog Protection
+        # Intent 1: PM2.5 / PM10 / Pollutant Science & Health Mechanics
         # -------------------------------------------------------------
-        if any(w in msg for w in ["reduc", "exposur", "protect", "smog", "pollution", "prevent", "safeguard", "mask", "precaution", "haze", "defense", "limit exposure", "danger", "harm"]):
-            purifier_action = (
-                "Run your HEPA air purifier continuously on medium/high speed in living and sleeping spaces."
-                if has_purifier
-                else "Damp-mop floors daily and strictly avoid burning incense, mosquito coils, or candles to prevent indoor particulate buildup."
-            )
-            purifier_why = (
-                "Active mechanical HEPA filtration removes up to 99.97% of airborne particulate matter."
-                if has_purifier
-                else "Without a mechanical purifier, domestic combustion produces fine particulate that lingers indoors for hours."
-            )
-            purifier_pers = (
-                "Tailored to your active home air purifier setup."
-                if has_purifier
-                else "Tailored to your current home setup (no mechanical air purifier configured)."
+        if any(w in msg for w in ["why is pm2.5", "why is pm 2.5", "what is pm2.5", "what is pm 2.5", "why is particulate", "danger of pm2.5", "pm2.5 dangerous", "pm10 dangerous", "why pm2.5"]):
+            return (
+                f"**PM2.5 is particularly dangerous because of its microscopic physical scale and biological penetration capability.**\n\n"
+                f"Particulate matter classified as PM2.5 consists of microscopic liquid and solid droplets smaller than 2.5 micrometers in aerodynamic diameter—approximately 30 times thinner than a strand of human hair. While coarse particles (PM10 and dust) get trapped by nasal hair and mucus membranes in the upper airways, PM2.5 travels past the bronchial cilia deep into pulmonary alveoli where oxygen exchange occurs.\n\n"
+                f"**Primary Health & Biological Impacts:**\n\n"
+                f"1. **Deep Alveolar Penetration & Lung Tissue Damage**\n"
+                f"   - **Mechanism**: Ultrafine particulates lodge directly in fragile alveolar sacs, generating localized reactive oxygen species (ROS) and chronic tissue inflammation, triggering coughing, wheezing, and accelerated lung function decline.\n"
+                f"   - **Relevance**: Especially critical for developing lungs (children) and individuals active outdoors.\n\n"
+                f"2. **Translocation into the Bloodstream**\n"
+                f"   - **Mechanism**: The smallest sub-micron fractions cross the alveolar-capillary barrier directly into arterial blood circulation, carrying adsorbed toxic combustion compounds (heavy metals, polycyclic aromatic hydrocarbons).\n"
+                f"   - **Cardiovascular Effect**: Triggers systemic arterial constriction, elevates resting blood pressure, accelerates plaque instability, and multiplies acute cardiovascular event risks.\n\n"
+                f"3. **Heightened Vulnerability in Households**\n"
+                f"   - **Vulnerable Groups**: In households with {children} child(ren) and {elderly} senior(s), fine particulate exposure requires aggressive shielding because children breathe more air per kilogram of body weight, and seniors experience elevated cardiovascular strain.\n\n"
+                f"**Primary Protection Strategy**: Standard surgical and cloth masks do not filter PM2.5; only certified, snugly sealed N95/FFP2 respirators and true mechanical HEPA air filtration effectively capture these fine sub-micron particles."
+                f"{env_context_block}"
             )
 
+        # -------------------------------------------------------------
+        # Intent 2: AQI High Despite Pleasant / Clear / Sunny Weather
+        # -------------------------------------------------------------
+        if any(w in msg for w in ["pleasant", "clear sky", "sunny", "nice weather", "looks clear", "weather is good", "why is aqi high", "why is the aqi high"]):
+            return (
+                f"**Air quality can be hazardous even when the weather feels sunny, cool, and pleasant due to atmospheric thermal inversions and the invisibility of fine particulates.**\n\n"
+                f"A pleasant, calm day often creates the exact meteorological conditions that trap severe pollution near ground level. Here is why high AQI and pleasant weather frequently coincide in **{loc}**:\n\n"
+                f"1. **Nocturnal Radiative Inversion (Atmospheric Stagnation)**\n"
+                f"   - **Mechanism**: Under clear, cloudless skies, the Earth's surface cools rapidly overnight, creating a dense layer of cold air at breathing level capped by a warmer layer of air above. This acts like a meteorological ceiling, trapping vehicle exhaust, domestic smoke, and dust within 100–200 meters of the surface.\n"
+                f"   - **Visual Deception**: The air can look sunny and clear above, but pollutants remain heavily concentrated right at pedestrian breathing height.\n\n"
+                f"2. **Microscopic Particulate Transparency**\n"
+                f"   - **Mechanism**: PM2.5 particles are microscopic (under 2.5 µm) and do not scatter visible light as heavily as coarse fog unless humidity is high. Deadly concentrations can exist in what looks like ordinary clear sunshine.\n\n"
+                f"3. **Calm Surface Winds**\n"
+                f"   - **Mechanism**: Pleasant weather is often characterized by gentle, low-speed surface winds (currently {wind_spd if wind_spd else 'calm'} km/h in {loc}). Without brisk winds to disperse emissions horizontally, local urban traffic emissions accumulate steadily throughout the day.\n\n"
+                f"**Protective Takeaway**: Do not rely on visual sky clarity or comfortable temperature alone. Always verify numerical US AQI readings before scheduling outdoor exertion or opening home windows."
+                f"{env_context_block}"
+            )
+
+        # -------------------------------------------------------------
+        # Intent 3: Window Opening & Real-time Ventilation Decision
+        # -------------------------------------------------------------
+        if any(w in msg for w in ["opening my windows", "open my window", "open the window", "opening windows", "air out", "airing out", "fresh air inside"]):
+            is_unhealthy = (aqi is None) or (aqi > 100)
+            if is_unhealthy:
+                direct_decision = f"**No, opening your windows in {loc} right now is not advisable.**"
+                status_explanation = (
+                    f"With current air quality at **{cat}** (US AQI **{aqi if aqi else 'Elevated'}**), "
+                    f"outdoor particulate concentrations are high. Opening windows and balcony doors will draw fine particulate matter (PM2.5) "
+                    f"directly into your indoor living spaces, compromising indoor air quality."
+                )
+            else:
+                direct_decision = f"**Yes, opening your windows briefly in {loc} is acceptable right now.**"
+                status_explanation = (
+                    f"Current outdoor air quality is **{cat}** (US AQI **{aqi}**), "
+                    f"which allows safe natural room airing without introducing hazardous particulate loads."
+                )
+
+            return (
+                f"{direct_decision}\n\n"
+                f"{status_explanation}\n\n"
+                f"**Ventilation Guidelines:**\n\n"
+                f"1. **Strategic Midday Airing Window Only**\n"
+                f"   - **Timing**: If you need to air out rooms to reduce indoor carbon dioxide, do so strictly between **1:00 PM and 3:30 PM** on warm, breezy days when solar heating breaks ground-level smog inversions.\n"
+                f"   - **Inversion Danger**: Never open windows between 9:00 PM and 10:00 AM, as cold nocturnal inversion traps surface exhaust right outside building envelopes.\n\n"
+                f"2. **Brief Cross-Ventilation Cycle**\n"
+                f"   - **Action**: Open opposing windows for a brief 10–15 minute burst to flush stagnant air, then tightly reseal and activate internal filtration.\n"
+                f"   - **Personalization**: Especially critical for your {work_env} living environment and {hh_size}-member household.\n\n"
+                f"3. **Road-Facing Caution**\n"
+                f"   - **Action**: If any windows face arterial streets or vehicular corridors, keep them permanently sealed during rush hours ({commute_time}) to block direct tailpipe soot ingress."
+                f"{env_context_block}"
+            )
+
+        # -------------------------------------------------------------
+        # Intent 4: Room Facing Busy Road / Roadside Particulate Ingress
+        # -------------------------------------------------------------
+        if any(w in effective_query for w in ["busy road", "faces a busy road", "facing a road", "facing road", "street outside", "highway outside", "traffic outside", "facing traffic"]):
+            return (
+                f"**Living in a room facing a busy roadway exposes you directly to concentrated roadside exhaust, black carbon, and tire microplastics.**\n\n"
+                f"Particulate concentrations can be up to 300% higher immediately along arterial roads compared to building interiors just 50 meters away. "
+                f"Here are targeted steps to protect your room:\n\n"
+                f"**Practical Protection Steps:**\n\n"
+                f"1. **Weatherstrip and Seal Window Seams**\n"
+                f"   - **Action**: Apply silicone or dense adhesive foam weatherstripping along all window sashes, frame joints, and sill crevices facing the road.\n"
+                f"   - **Why it matters**: Up to 60% of indoor road dust infiltrates through invisible 1–2 mm draft gaps around older window frames.\n\n"
+                f"2. **Hang Dense Washable Barrier Curtains**\n"
+                f"   - **Action**: Install tightly woven double curtains, cellular blackout shades, or heavy drape fabrics over street-facing windows.\n"
+                f"   - **Why it matters**: Fabric drapes create a buffer air pocket that slows draft air velocity and captures settling coarse road soot.\n\n"
+                f"3. **Re-Arrange Room Furniture Away from the Road Wall**\n"
+                f"   - **Action**: Move your bed, desk, and resting chairs along interior walls rather than directly against street-facing exterior walls.\n"
+                f"   - **Why it matters**: Microscopic particulate concentration drops significantly across the depth of a room from the street boundary.\n\n"
+                f"4. **Maintain Indoor Air Filtration & Positive Pressure**\n"
+                f"   - **Action**: {'Position your HEPA air purifier along an interior wall to circulate clean air across the room' if has_purifier else 'Damp-wipe surfaces daily and place a draft stopper at the bottom of the room door'}.\n"
+                f"   - **Why it matters**: Continuously removes the fraction of fine exhaust particles that inevitably penetrate building seams.\n\n"
+                f"5. **Daily Damp-Cleaning Protocol**\n"
+                f"   - **Action**: Wipe window sills and floors daily with damp microfiber cloths; never dry sweep with brooms near the window wall.\n"
+                f"   - **Why it matters**: Road soot settled on sills easily gets kicked back into breathing air by routine indoor movement."
+                f"{env_context_block}"
+            )
+
+        # -------------------------------------------------------------
+        # Intent 5: No Air Purifier / Alternatives to Purifiers
+        # -------------------------------------------------------------
+        if any(w in effective_query for w in ["don't have an air purifier", "no air purifier", "dont have an air purifier", "without an air purifier", "without purifier", "no purifier", "alternative to an air purifier", "alternatives do i have", "cannot afford", "purifier alternatives"]):
+            return (
+                f"**If your home is not equipped with a mechanical air purifier, you can significantly maintain clean indoor air through passive infiltration defense, zero indoor combustion, and DIY filtration.**\n\n"
+                f"Commercial purifiers are convenient, but practical source control and low-cost methods can cut indoor particulate exposure by up to 70%:\n\n"
+                f"**Practical Alternatives & Steps:**\n\n"
+                f"1. **Strict Zero-Combustion Policy Indoors**\n"
+                f"   - **Action**: Strictly avoid burning incense (agarbatti), mosquito coils, dhoop, candles, or unvented biomass fuels.\n"
+                f"   - **Why it matters**: Burning a single mosquito coil or incense stick releases particulate loads equivalent to 75–100 cigarettes in an enclosed room, producing hazardous ultrafine particles that linger for hours.\n"
+                f"   - **Personalization**: Critical for your {hh_size}-member household ({children} children, {elderly} seniors).\n\n"
+                f"2. **Build a Low-Cost DIY Fan Filter (Corsi-Rosenthal Box)**\n"
+                f"   - **Action**: Tape an HVAC furnace filter (MERV 13 or true HEPA) tightly to the back intake of an ordinary household box fan.\n"
+                f"   - **Why it matters**: Independent aerosol studies verify this removes 80–90% of airborne PM2.5 at a fraction of commercial purifier costs.\n\n"
+                f"3. **Kitchen Exhaust & Cooking Protocols**\n"
+                f"   - **Action**: Run kitchen exhaust fans on high during all frying, tadka, or high-heat cooking; keep kitchen doors shut to isolate fumes from living and sleeping rooms.\n"
+                f"   - **Why it matters**: Unvented cooking oil smoke is a dominant domestic source of indoor fine and ultrafine particles.\n\n"
+                f"4. **Damp-Mopping Over Dry Broom Sweeping**\n"
+                f"   - **Action**: Clean floors with damp microfiber mops daily and wipe furniture with damp cloths.\n"
+                f"   - **Why it matters**: Dry sweeping re-suspends settled particles back into your breathing zone for 2–4 hours.\n\n"
+                f"5. **Door & Window Draft Blockers**\n"
+                f"   - **Action**: Place rolled damp towels or silicone draft sweeps under exterior doors and along leaky window crevices to minimize ambient smog infiltration."
+                f"{env_context_block}"
+            )
+
+        # -------------------------------------------------------------
+        # Intent 6: Commuting & Travel (College, Office, Transit)
+        # -------------------------------------------------------------
+        if any(w in effective_query for w in ["college", "school", "office", "travel", "travelling", "commute", "traffic", "two-wheeler", "transit", "metro", "bus", "car", "drive", "route"]):
+            is_open_transit = transport in ["Two-wheeler", "Walking", "Cycling"] or any(t in effective_query for t in ["college", "bike", "walk", "bus", "two-wheeler"])
+
+            if is_open_transit:
+                masking_action = "Wear a snug, certified N95 or FFP2 respirator with tight nose wire and chin seal throughout transit."
+                masking_why = "Cloth and surgical masks leak around edges, whereas certified N95 media captures sub-micron diesel soot and fine road dust."
+            else:
+                masking_action = "Keep vehicle windows completely closed and set cabin air conditioning to internal recirculation mode."
+                masking_why = "Internal recirculation prevents exterior exhaust fumes from entering the vehicle, cutting passenger PM2.5 exposure by up to 80%."
+
+            return (
+                f"**To protect yourself during your travel to college or work in {loc}, focus on personal respiratory defense against raw tailpipe emissions, route optimization, and destination hygiene.**\n\n"
+                f"**Key Commute Recommendations:**\n\n"
+                f"1. **In-Transit Respiratory Defense**\n"
+                f"   - **Action**: {masking_action}\n"
+                f"   - **Why it matters**: {masking_why}\n"
+                f"   - **Personalization**: Direct protection for your {transport} travel over {commute_dist} during {commute_time}.\n\n"
+                f"2. **Buffer Away from High-Emission Diesel Vehicles**\n"
+                f"   - **Action**: Keep a 2–3 vehicle buffer behind older buses, diesel trucks, and smoky auto-rickshaws, especially when stopped at traffic junctions.\n"
+                f"   - **Why it matters**: Particulate concentrations spike by 200–300% directly in the exhaust wake of accelerating heavy diesel engines.\n\n"
+                f"3. **Route Planning Over Secondary Avenues**\n"
+                f"   - **Action**: Choose tree-lined secondary streets or wider ring bypasses over narrow, congested canyon streets with stop-and-go jams.\n"
+                f"   - **Why it matters**: High-density urban street canyons trap vehicular emissions between multi-story buildings, multiplying localized particulate exposure.\n\n"
+                f"4. **Arrival Decontamination**\n"
+                f"   - **Action**: Rinse your face and eyes with clean water upon arriving at campus/work, and gently wipe down eyeglasses or helmet visors.\n"
+                f"   - **Why it matters**: Road soot clings to facial skin, continuing to irritate eyes and respiratory tract after arrival.\n\n"
+                f"5. **Travel Window Flexibility**\n"
+                f"   - **Action**: Whenever class or work schedules allow, travel slightly after peak rush (after 9:30 AM) when morning inversion smog begins to lift."
+                f"{env_context_block}"
+            )
+
+        # -------------------------------------------------------------
+        # Intent 7: Outdoor Exercise, Running & Cycling
+        # -------------------------------------------------------------
+        if any(w in effective_query for w in ["cycling", "cycl", "exercise", "jog", "workout", "run", "running", "walk", "outdoor sport", "gym", "cardio", "sports", "evening", "morning walk"]):
+            is_evening = any(t in effective_query for t in ["evening", "night", "dusk", "after work"])
+            is_unhealthy = (aqi is None) or (aqi > 100)
+
+            if is_unhealthy:
+                if is_evening:
+                    direct_decision = f"**No, going cycling or running outdoors this evening in {loc} is not recommended.**"
+                    timing_rationale = (
+                        f"Current air quality is **{cat}** (US AQI **{aqi_str}**). "
+                        f"In the evening, nocturnal surface cooling begins, causing atmospheric thermal inversions that trap traffic exhaust "
+                        f"and fine dust near breathing level."
+                    )
+                else:
+                    direct_decision = f"**Under current conditions in {loc} ({cat}, US AQI {aqi_str}), strenuous outdoor exercise is not recommended today.**"
+                    timing_rationale = "Heavy physical exertion increases breathing volume by 4–6x, drastically accelerating deep alveolar lung particulate deposition."
+            else:
+                direct_decision = f"**Yes, light cycling or outdoor exercise is permissible in {loc} under {cat} conditions (US AQI {aqi_str}).**"
+                timing_rationale = "Atmospheric dispersion is currently favorable, though staying away from busy roadways remains advised."
+
+            return (
+                f"{direct_decision}\n\n"
+                f"{timing_rationale}\n\n"
+                f"**Exercise & Safety Recommendations:**\n\n"
+                f"1. **Switch to Indoor Workouts During High Smog**\n"
+                f"   - **Action**: Replace outdoor cycling or road running with indoor stationary cycling, bodyweight strength training, or yoga.\n"
+                f"   - **Why it matters**: Vigorous cardio induces deep mouth-breathing, completely bypassing natural nasal filtration and delivering fine particulates straight into alveolar capillaries.\n"
+                f"   - **Personalization**: Aligned with your regular exercise frequency ({exercise_freq}).\n\n"
+                f"2. **Target Midday Windows if Exercising Outdoors**\n"
+                f"   - **Action**: If outdoor exercise is essential, schedule it strictly between **12:00 PM and 3:30 PM**, avoiding early mornings and late evenings.\n"
+                f"   - **Why it matters**: Solar radiation breaks nocturnal inversion layers, creating the cleanest atmospheric mixing window of the day.\n\n"
+                f"3. **Dense Green Space Buffering**\n"
+                f"   - **Action**: Choose secluded park trails buffered by at least 200–300 meters from highways or expressways.\n"
+                f"   - **Why it matters**: Distance allows tailpipe soot to dilute significantly, and tree canopies reduce localized particle counts.\n\n"
+                f"4. **Hydration & Post-Workout Saline Hygiene**\n"
+                f"   - **Action**: Maintain abundant hydration and perform a sterile saline nasal rinse after returning indoors.\n"
+                f"   - **Why it matters**: Preserves respiratory mucosal barriers and assists cilia in clearing deposited particles."
+                f"{env_context_block}"
+            )
+
+        # -------------------------------------------------------------
+        # Intent 8: Household, Elderly & Children Protection
+        # -------------------------------------------------------------
+        if any(w in effective_query for w in ["elderly", "senior", "grandparent", "child", "children", "kid", "baby", "infant", "asthma", "family"]):
+            return (
+                f"**Protecting vulnerable family members ({children} child(ren), {elderly} senior(s)) in {loc} requires establishing clean indoor safe zones, timing outdoor exposure strictly, and vigilant respiratory defense.**\n\n"
+                f"**Household Protection Recommendations:**\n\n"
+                f"1. **Dedicated Clean Sleeping Sanctuary for Seniors**\n"
+                f"   - **Action**: Designate a sealed bedroom with an active HEPA air purifier where seniors sleep and rest during peak smog.\n"
+                f"   - **Why it matters**: Fine particulate matter triggers vascular inflammation, elevating blood pressure and exacerbating cardiovascular vulnerability in seniors.\n"
+                f"   - **Personalization**: Specifically safeguards the {elderly} senior member(s) in your household.\n\n"
+                f"2. **Restricting Early-Morning Outdoor Exertion for Children**\n"
+                f"   - **Action**: Keep children indoors before 10:00 AM; avoid morning playground time and outdoor school sports during elevated smog.\n"
+                f"   - **Why it matters**: Children inhale up to 50% more air per kilogram of body weight compared to adults, and their alveolar tissue is still actively developing.\n"
+                f"   - **Personalization**: Directly protects the {children} child(ren) in your home.\n\n"
+                f"3. **Child-Safe Masking During School Transit**\n"
+                f"   - **Action**: Equip school-going children with certified, comfortable child-sized KN95 or KF94 masks for school bus/van transit; verify vehicle windows are shut in traffic.\n"
+                f"   - **Why it matters**: School transport vehicles frequently idle in heavy traffic surrounded by diesel exhaust plumes.\n\n"
+                f"4. **Strict Indoor Source Control**\n"
+                f"   - **Action**: Prevent burning incense, mosquito coils, or dhoop in spaces occupied by seniors or children; use high-power exhaust during cooking.\n"
+                f"   - **Why it matters**: Eliminating combustion protects delicate upper respiratory membranes from inflammatory smoke.\n\n"
+                f"5. **Hydration & Gentle Nasal Saline Drops**\n"
+                f"   - **Action**: Encourage regular warm fluid intake and administer gentle saline nasal drops after outdoor transit to keep mucosal barriers hydrated."
+                f"{env_context_block}"
+            )
+
+        # -------------------------------------------------------------
+        # Intent 9: Daily Routine & Schedule Changes
+        # -------------------------------------------------------------
+        if any(w in effective_query for w in ["daily routine", "routine", "schedule", "what should i change", "change in my daily", "adjust my routine", "lifestyle change"]):
+            return (
+                f"**To optimize your daily routine in {loc} under current environmental conditions ({cat}, US AQI {aqi_str}), focus on synchronizing your schedule with atmospheric dispersion windows.**\n\n"
+                f"**Daily Routine Schedule Adjustments:**\n\n"
+                f"1. **Morning Inversion Window (6:00 AM – 9:30 AM): Indoor Focus**\n"
+                f"   - **Adjustment**: Postpone outdoor walks, cardio, and non-essential travel until after 9:30 AM when solar heating begins breaking surface inversion traps.\n"
+                f"   - **Personalization**: Protects your health during reported outdoor routine ({outdoor_time}).\n\n"
+                f"2. **Commute Protection ({commute_time})**\n"
+                f"   - **Adjustment**: Wear a certified N95 respirator during your {transport} commute ({commute_dist}); maintain vehicle internal recirculation.\n"
+                f"   - **Why it matters**: Road-level vehicle exhaust is at peak density during morning rush hours.\n\n"
+                f"3. **Midday Window (12:00 PM – 3:30 PM): Optimal Transit & Airing**\n"
+                f"   - **Adjustment**: Schedule necessary outdoor errands and brief natural room ventilation during this window when vertical atmospheric mixing is strongest.\n\n"
+                f"4. **Evening Smog Window (5:30 PM – 10:00 PM): Reseal & Filter**\n"
+                f"   - **Adjustment**: Reseal all windows before sunset as ground cooling begins; {'activate home HEPA filtration on medium speed' if has_purifier else 'damp-mop floors and eliminate domestic combustion'}.\n"
+                f"   - **Personalization**: Supports a protective {work_env} living environment as a {occupation}.\n\n"
+                f"5. **Nighttime Sleep Sanctuary**\n"
+                f"   - **Adjustment**: Sleep with bedroom doors and windows shut away from street-facing drafts to maintain clean recovery breathing zones."
+                f"{env_context_block}"
+            )
+
+        # -------------------------------------------------------------
+        # Intent 10: Indoor Air Pollution Reduction & Home Management
+        # -------------------------------------------------------------
+        if any(w in effective_query for w in ["reduce indoor", "indoor pollution", "indoor air", "clean indoor", "purify indoor", "inside home"]):
+            return (
+                f"**Reducing indoor pollution in {loc} requires three coordinated actions: eliminating internal combustion sources, controlling dust re-suspension, strategic mechanical filtration, and safe ventilation timing.**\n\n"
+                f"**Indoor Pollution Reduction Actions:**\n\n"
+                f"1. **Zero Combustion Indoors**\n"
+                f"   - **Action**: Strictly stop burning incense, mosquito coils, scented candles, or dhoop, and operate kitchen range hoods on high speed during cooking.\n"
+                f"   - **Why it matters**: Domestic combustion releases high concentrations of fine PM2.5 and volatile organic compounds that remain trapped indoors for hours.\n"
+                f"   - **Personalization**: Critical for your {hh_size}-member household.\n\n"
+                f"2. **Mechanical Filtration / Purifier Optimization**\n"
+                f"   - **Action**: {'Operate your HEPA air purifier on continuous medium speed in main living spaces and bedrooms' if has_purifier else 'Build a low-cost DIY box fan filter with a MERV 13/HEPA cartridge to actively pull particulates from the air'}.\n"
+                f"   - **Why it matters**: Continuously removes the fine particulate fraction that seeps through window crevices.\n"
+                f"   - **Personalization**: Configured for your home setup ({'air purifier equipped' if has_purifier else 'no air purifier currently configured'}).\n\n"
+                f"3. **Safe Midday Ventilation Timing**\n"
+                f"   - **Action**: Limit natural ventilation to brief 10–15 minute windows between 12:00 PM and 3:00 PM when vertical solar mixing disperses ground smog; keep windows sealed during morning and evening rush hours.\n"
+                f"   - **Why it matters**: Controlled ventilation vents accumulated indoor CO2 and moisture without letting in heavy morning particulate pollution.\n"
+                f"   - **Personalization**: Optimized for your {work_env} living environment.\n\n"
+                f"4. **Damp-Mopping Over Broom Sweeping**\n"
+                f"   - **Action**: Replace dry broom sweeping with damp microfiber mopping daily; wipe furniture with damp cloths.\n"
+                f"   - **Why it matters**: Dry sweeping re-suspends settled particles back into the breathing zone for hours.\n\n"
+                f"5. **Weatherstrip Road-Facing Window Crevices**\n"
+                f"   - **Action**: Apply adhesive foam seals to window frames and exterior door thresholds.\n"
+                f"   - **Why it matters**: Blocks passive ambient smog infiltration, supporting clean air in your {work_env} environment."
+                f"{env_context_block}"
+            )
+
+        # -------------------------------------------------------------
+        # Intent 11: General Pollution Exposure Reduction
+        # -------------------------------------------------------------
+        if any(w in effective_query for w in ["reduce", "exposure", "protect", "smog", "pollution", "prevent", "safeguard", "mask", "precaution", "haze", "defense", "limit exposure"]):
             commute_action = (
-                f"Wear a snugly fitted certified N95/FFP2 respirator during your {commute_time} commute."
+                f"Wear a snug certified N95/FFP2 respirator throughout your {commute_time} commute."
                 if transport in ["Two-wheeler", "Walking", "Cycling"]
-                else f"Keep vehicle windows sealed and switch air conditioning to internal cabin recirculation mode."
+                else "Keep vehicle windows closed and set air conditioning to internal cabin recirculation mode."
             )
             commute_why = (
                 "Open transit exposes your respiratory tract directly to coarse roadside dust and toxic diesel exhaust plumes."
                 if transport in ["Two-wheeler", "Walking", "Cycling"]
-                else "Cabin recirculation prevents external road-level vehicle exhaust from being drawn into passenger compartment."
+                else "Cabin recirculation prevents external road-level vehicle exhaust from entering passenger compartments."
             )
 
             return (
-                f"To effectively reduce your daily exposure to pollution in **{loc}**, prioritize respiratory shielding during transit, "
-                f"create an indoor clean-air sanctuary, and time routines away from early-morning inversion spikes.\n\n"
+                f"**To effectively reduce your daily exposure to pollution in {loc}, prioritize respiratory barrier protection during transit, create an indoor clean-air haven, and time routines away from early-morning inversion spikes.**\n\n"
                 f"**Key Recommendations:**\n\n"
                 f"1. **Respiratory In-Transit Defense**\n"
                 f"   - **Action**: {commute_action}\n"
                 f"   - **Why it matters**: {commute_why}\n"
-                f"   - **Personalization**: Direct protection for your {transport} commute ({commute_dist}) during the {commute_time}.\n\n"
-                f"2. **Indoor Air Management**\n"
-                f"   - **Action**: {purifier_action}\n"
-                f"   - **Why it matters**: {purifier_why}\n"
-                f"   - **Personalization**: {purifier_pers}\n\n"
+                f"   - **Personalization**: Direct protection for your {transport} commute ({commute_dist}) during {commute_time}.\n\n"
+                f"2. **Indoor Clean Air Management**\n"
+                f"   - **Action**: {'Run your HEPA air purifier continuously on medium/high speed in living and sleeping spaces' if has_purifier else 'Damp-mop floors daily and eliminate incense or mosquito coils to prevent indoor particulate buildup'}.\n"
+                f"   - **Why it matters**: {'Active mechanical HEPA filtration removes up to 99.97% of airborne particulate matter' if has_purifier else 'Without a mechanical purifier, domestic combustion produces fine particulate that lingers indoors for hours'}.\n"
+                f"   - **Personalization**: Tailored to your home setup ({'active air purifier equipped' if has_purifier else 'no air purifier currently configured'}).\n\n"
                 f"3. **Shift High-Exposure Routine Hours**\n"
-                f"   - **Action**: Reschedule outdoor errands and exercise away from early-morning inversion hours (6:00 AM – 9:30 AM) to midday (12:00 PM – 4:00 PM).\n"
+                f"   - **Action**: Reschedule outdoor errands away from early morning inversion hours (6:00 AM – 9:30 AM) to midday (12:00 PM – 4:00 PM).\n"
                 f"   - **Why it matters**: Cool morning air traps vehicle exhaust and particulate haze near the surface; midday solar warming breaks thermal inversions and disperses pollutants.\n"
-                f"   - **Personalization**: Aligned with your typical daily outdoor time ({outdoor_time}).\n\n"
+                f"   - **Personalization**: Aligned with your daily outdoor routine ({outdoor_time}).\n\n"
                 f"4. **Household & Vulnerable Member Shielding**\n"
                 f"   - **Action**: Keep bedroom windows sealed facing roadways and minimize morning outdoor exertion for family members.\n"
                 f"   - **Why it matters**: Children inhale more air per kilogram of body weight, and seniors face elevated cardiovascular stress from fine particulate.\n"
@@ -318,167 +602,44 @@ class RecommendationEngine:
             )
 
         # -------------------------------------------------------------
-        # Category 2: Indoor Air Quality, Purifier, & Ventilation
+        # Intent 12: General Clean-Air or Lifestyle Inquiries
         # -------------------------------------------------------------
-        if any(w in msg for w in ["indoor", "home", "purifier", "filter", "hepa", "window", "ventilat", "room", "house", "clean air indoors", "air conditioning", "cook"]):
-            if has_purifier:
-                purifier_step = (
-                    f"1. **Continuous Purifier Duty Cycles**\n"
-                    f"   - **Action**: Run your HEPA air purifier on continuous medium speed throughout the day, ramping up to high speed during cooking or peak outdoor smog.\n"
-                    f"   - **Why it matters**: Mechanical HEPA media continuously extracts fine particulate that infiltrates building envelopes, maintaining a safe indoor particulate baseline.\n"
-                    f"   - **Personalization**: Directly utilizes your active home air purifier setup."
-                )
-            else:
-                purifier_step = (
-                    f"1. **Strict Elimination of Indoor Combustion**\n"
-                    f"   - **Action**: Strictly avoid burning incense sticks, mosquito coils, or scented candles, and run your kitchen exhaust fan at maximum power while cooking.\n"
-                    f"   - **Why it matters**: Domestic combustion produces hazardous ultrafine PM2.5 and VOCs that remain trapped indoors for hours without mechanical filtration.\n"
-                    f"   - **Personalization**: Essential because your home is not currently equipped with an air purifier."
-                )
-
+        if any(w in effective_query for w in ["air", "breath", "smell", "dust", "haze", "filter", "mask", "lungs", "health", "safe", "outside", "clean"]):
             return (
-                f"Improving your indoor air quality requires three coordinated actions: controlling internal combustion sources, "
-                f"maintaining active mechanical filtration, and timing ventilation strictly to avoid outdoor smog infiltration.\n\n"
+                f"**To address your clean air inquiry in {loc}, here are targeted, practical steps formulated for your daily routine under current environmental conditions.**\n\n"
                 f"**Key Recommendations:**\n\n"
-                f"{purifier_step}\n\n"
-                f"2. **Strategic Smart Ventilation Windows**\n"
-                f"   - **Action**: Keep windows and balcony doors completely closed during nighttime and morning inversion hours (10:00 PM – 10:00 AM); if fresh air exchange is needed, open windows briefly (10–15 minutes) only between 1:00 PM and 3:00 PM on sunny, breezy days.\n"
-                f"   - **Why it matters**: Opening windows during early-morning thermal inversions pulls dense outdoor particulate haze directly into living quarters.\n"
-                f"   - **Personalization**: Calibrated for atmospheric dispersion in {loc}.\n\n"
-                f"3. **Damp-Cleaning Instead of Dry Sweeping**\n"
-                f"   - **Action**: Clean floors with damp microfiber mops and wipe furniture with damp cloths rather than dry broom sweeping.\n"
-                f"   - **Why it matters**: Dry sweeping re-suspends settled coarse dust and fine particulate back into the breathing zone for 2 to 4 hours.\n"
-                f"   - **Personalization**: Maintains clean breathing zones for your {hh_size}-member household ({children} children, {elderly} seniors).\n\n"
-                f"4. **Sealing Window and Door Drafts**\n"
-                f"   - **Action**: Check window seams and exterior door frames facing roadways; apply self-adhesive foam weatherstripping to block draft leakage.\n"
-                f"   - **Why it matters**: Infiltration accounts for up to 60% of indoor particulate in unsealed urban homes during winter smog episodes.\n"
-                f"   - **Personalization**: Supports a protective {work_env} living environment."
+                f"1. **In-Transit Exposure Control**\n"
+                f"   - **Action**: Wear a certified N95 respirator during outdoor transit via {transport}; avoid idling near heavy vehicular choke points.\n"
+                f"   - **Why it matters**: Road-level vehicle exhaust is the primary source of fine black carbon in urban environments.\n"
+                f"   - **Personalization**: Tailored to your daily {transport} commute ({commute_dist}) during the {commute_time}.\n\n"
+                f"2. **Indoor Air Optimization**\n"
+                f"   - **Action**: {'Run your home air purifier continuously on medium speed' if has_purifier else 'Eliminate indoor combustion like incense or coils, and clean floors using damp mops'}.\n"
+                f"   - **Why it matters**: Maintaining low indoor PM2.5 ensures a clean recovery zone away from ambient urban smog.\n"
+                f"   - **Personalization**: Matched to your home setup ({'air purifier equipped' if has_purifier else 'no air purifier'}).\n\n"
+                f"3. **Household Shielding**\n"
+                f"   - **Action**: Keep children and seniors in filtered indoor rooms during morning smog hours; avoid early morning outdoor play.\n"
+                f"   - **Why it matters**: Protects vulnerable family members with heightened respiratory and cardiovascular sensitivity.\n"
+                f"   - **Personalization**: Directly protects the {children} child(ren) and {elderly} senior(s) in your home.\n\n"
+                f"4. **Workplace & Daily Routine Adjustment**\n"
+                f"   - **Action**: Limit strenuous outdoor exertion during morning inversion hours; conduct workouts indoors.\n"
+                f"   - **Why it matters**: Minimizes deep inhalation of fine particulate matter.\n"
+                f"   - **Personalization**: Suitable for your {work_env} work environment as a {occupation}."
                 f"{env_context_block}"
             )
 
         # -------------------------------------------------------------
-        # Category 3: Outdoor Exercise & Physical Activities
-        # -------------------------------------------------------------
-        if any(w in msg for w in ["exercise", "jog", "workout", "run", "walk", "outdoor", "sport", "gym", "cycl", "park", "marathon", "fitness", "cardio"]):
-            is_unhealthy = (aqi is None) or (aqi > 100)
-            if is_unhealthy:
-                direct_ans = (
-                    f"Under current conditions in **{loc}** ({cat}, US AQI {aqi if aqi else 'Elevated'}), "
-                    f"strenuous outdoor exercise is not recommended today; heavy physical exertion increases minute ventilation by 4–6x, "
-                    f"drastically accelerating deep lung particulate deposition."
-                )
-            else:
-                direct_ans = (
-                    f"Under current air quality in **{loc}** ({cat}, US AQI {aqi}), outdoor exercise is generally safe for healthy adults, "
-                    f"though choosing green park buffers and avoiding busy road corridors is advised."
-                )
-
-            return (
-                f"{direct_ans}\n\n"
-                f"**Key Recommendations:**\n\n"
-                f"1. **Workout Location & Intensity Adjustment**\n"
-                f"   - **Action**: Shift high-intensity outdoor running or cycling to indoor bodyweight training, stationary cardio, or yoga.\n"
-                f"   - **Why it matters**: High-intensity cardio triggers mouth breathing, bypassing the natural nasal filtration system and allowing PM2.5 to penetrate deep into pulmonary alveoli.\n"
-                f"   - **Personalization**: Aligned with your regular exercise frequency ({exercise_freq}) and outdoor habits ({outdoor_time}).\n\n"
-                f"2. **Optimal Exercise Timing Window**\n"
-                f"   - **Action**: If outdoor workouts are essential, schedule them strictly between 12:00 PM and 3:30 PM, completely avoiding morning (6:00 AM – 9:30 AM) and late evening smog traps.\n"
-                f"   - **Why it matters**: Solar radiation breaks nighttime ground inversions, providing the cleanest atmospheric dispersion window of the day.\n"
-                f"   - **Personalization**: Takes into account current weather in {loc} ({temp if temp else 'seasonal'}°C, {weather_desc}).\n\n"
-                f"3. **Dense Green Space Buffering**\n"
-                f"   - **Action**: When conducting light outdoor walks, choose parks buffered by at least 200–300 meters from major roadways.\n"
-                f"   - **Why it matters**: Vegetative canopies reduce localized particle counts, and distance allows concentrated tailpipe soot to dilute significantly.\n"
-                f"   - **Personalization**: Tailored to your {outdoor_time} daily outdoor routine.\n\n"
-                f"4. **Post-Workout Airway Clearance & Hydration**\n"
-                f"   - **Action**: Maintain abundant hydration before and after workouts, and perform a gentle sterile saline nasal rinse after returning indoors.\n"
-                f"   - **Why it matters**: Adequate hydration supports the mucociliary escalator, helping respiratory cilia expel inhaled particles.\n"
-                f"   - **Personalization**: Supports healthy respiratory recovery for active adults."
-                f"{env_context_block}"
-            )
-
-        # -------------------------------------------------------------
-        # Category 4: Commute & Transportation
-        # -------------------------------------------------------------
-        if any(w in msg for w in ["commute", "travel", "traffic", "route", "drive", "two-wheeler", "bike", "metro", "bus", "transit", "car", "road", "ride"]):
-            if transport in ["Two-wheeler", "Walking", "Cycling"]:
-                transit_action = "Wear a snug certified N95 or FFP2 respirator with tight nose clip and chin seal throughout your journey."
-                transit_why = "Open commuting exposes your airways directly to roadside vehicle exhaust, resuspension dust, and diesel soot."
-            else:
-                transit_action = "Keep vehicle windows closed and set the ventilation system to internal cabin air recirculation mode."
-                transit_why = "In-cabin recirculation prevents exterior exhaust fumes from entering the vehicle, cutting passenger particulate exposure by up to 80%."
-
-            return (
-                f"To protect your respiratory health during your daily commute by **{transport}** ({commute_dist}, {commute_time}), "
-                f"prioritize direct barrier protection against roadside diesel exhaust and avoid trailing high-emission vehicles in traffic.\n\n"
-                f"**Key Recommendations:**\n\n"
-                f"1. **Direct In-Transit Shielding**\n"
-                f"   - **Action**: {transit_action}\n"
-                f"   - **Why it matters**: {transit_why}\n"
-                f"   - **Personalization**: Tailored specifically to your {transport} commute over {commute_dist}.\n\n"
-                f"2. **Maintain Distance from High-Emission Vehicles**\n"
-                f"   - **Action**: Avoid idling directly behind diesel trucks, older buses, and auto-rickshaws; maintain a 2–3 car buffer when stopped at signals.\n"
-                f"   - **Why it matters**: Peak particulate concentrations occur within 10 meters directly behind accelerating heavy diesel tailpipes.\n"
-                f"   - **Personalization**: Especially critical during your {commute_time} commute.\n\n"
-                f"3. **Alternative Route Planning**\n"
-                f"   - **Action**: Select tree-lined secondary streets or wider bypass roads over congested arterial corridors with stop-and-go jams.\n"
-                f"   - **Why it matters**: Urban street canyons trap vehicular emissions between multi-story buildings, spiking localized PM2.5 by 200–300%.\n"
-                f"   - **Personalization**: Practical for your {commute_dist} transit distance.\n\n"
-                f"4. **Arrival Decontamination**\n"
-                f"   - **Action**: Wash your face, rinse your eyes, and clean your hands upon arriving at work; gently wipe eyewear and helmet visors.\n"
-                f"   - **Why it matters**: Road soot adheres to skin, eyewear, and clothing, continuing to irritate eyes and respiratory tract after arrival.\n"
-                f"   - **Personalization**: Protects your {work_env} workspace as a {occupation}."
-                f"{env_context_block}"
-            )
-
-        # -------------------------------------------------------------
-        # Category 5: Family & Vulnerable Care (Children / Seniors)
-        # -------------------------------------------------------------
-        if any(w in msg for w in ["child", "kid", "baby", "elder", "senior", "parent", "asthma", "family", "school", "vulnerable", "grandparent"]):
-            return (
-                f"Protecting your household members ({children} child(ren), {elderly} senior(s)) requires aggressive indoor filtration, "
-                f"strictly avoiding morning outdoor smog, and establishing school and transit safety protocols.\n\n"
-                f"**Key Recommendations:**\n\n"
-                f"1. **Restricting Early-Morning Outdoor Exertion for Children**\n"
-                f"   - **Action**: Keep children indoors before 10:00 AM; avoid morning playground time and outdoor school sports during elevated smog.\n"
-                f"   - **Why it matters**: Children's lungs are actively developing, and they inhale up to 50% more air per kilogram of body weight compared to adults.\n"
-                f"   - **Personalization**: Directly protects the {children} child(ren) in your household.\n\n"
-                f"2. **Dedicated Clean Sleeping Sanctuary for Seniors**\n"
-                f"   - **Action**: Maintain a sealed bedroom with an active HEPA air purifier where seniors spend their resting hours.\n"
-                f"   - **Why it matters**: Fine particulate matter triggers systemic vascular inflammation, elevating blood pressure and straining cardiovascular function in elderly individuals.\n"
-                f"   - **Personalization**: Specifically safeguards the {elderly} senior member(s) in your home.\n\n"
-                f"3. **Child-Safe Masking During School Transit**\n"
-                f"   - **Action**: Provide children with certified, comfortable child-sized KN95 or KF94 masks for school bus and van travel; ensure school transport windows are shut in traffic.\n"
-                f"   - **Why it matters**: School transport vehicles frequently idle in heavy traffic jams surrounded by diesel exhaust plumes.\n"
-                f"   - **Personalization**: Tailored to your household routines in {loc}.\n\n"
-                f"4. **Hydration & Gentle Nasal Saline Hygiene**\n"
-                f"   - **Action**: Encourage children and seniors to drink warm fluids regularly throughout the day and use gentle saline nasal drops after outdoor exposure.\n"
-                f"   - **Why it matters**: Dry winter air desiccates mucous membranes; saline flushes trapped particulate matter before it induces mucosal inflammation.\n"
-                f"   - **Personalization**: Family-wide daily regimen for your {hh_size}-member home."
-                f"{env_context_block}"
-            )
-
-        # -------------------------------------------------------------
-        # Category 6: General Clean-Air & Lifestyle Inquiries
+        # Intent 13: Out-of-Domain or Unanswerable Queries (Honest Fallback)
         # -------------------------------------------------------------
         return (
-            f"To address your inquiry regarding clean air and lifestyle choices in **{loc}**, here are targeted, practical steps "
-            f"formulated for your daily routine under current environmental conditions.\n\n"
-            f"**Key Recommendations:**\n\n"
-            f"1. **In-Transit Exposure Control**\n"
-            f"   - **Action**: Wear a certified N95 respirator during outdoor transit via {transport}; avoid idling near heavy vehicular choke points.\n"
-            f"   - **Why it matters**: Road-level vehicle exhaust is the primary source of fine black carbon in urban environments.\n"
-            f"   - **Personalization**: Tailored to your daily {transport} commute ({commute_dist}) during the {commute_time}.\n\n"
-            f"2. **Indoor Air Optimization**\n"
-            f"   - **Action**: {'Run your home air purifier continuously on medium speed' if has_purifier else 'Eliminate indoor combustion like incense or coils, and clean floors using damp mops'}.\n"
-            f"   - **Why it matters**: Maintaining low indoor PM2.5 ensures a clean recovery zone away from ambient urban smog.\n"
-            f"   - **Personalization**: Matched to your home setup ({'air purifier equipped' if has_purifier else 'no air purifier'}).\n\n"
-            f"3. **Household Shielding**\n"
-            f"   - **Action**: Keep children and seniors in filtered indoor rooms during morning smog hours; avoid early morning outdoor play.\n"
-            f"   - **Why it matters**: Protects vulnerable family members with heightened respiratory and cardiovascular sensitivity.\n"
-            f"   - **Personalization**: Directly protects the {children} child(ren) and {elderly} senior(s) in your home.\n\n"
-            f"4. **Workplace & Daily Routine Adjustment**\n"
-            f"   - **Action**: Limit strenuous outdoor exertion during morning inversion hours; conduct workouts indoors.\n"
-            f"   - **Why it matters**: Minimizes deep inhalation of fine particulate matter.\n"
-            f"   - **Personalization**: Suitable for your {work_env} work environment as a {occupation}."
+            f"**I am PavitraAir, your specialized clean-air and environmental lifestyle assistant for {loc}.**\n\n"
+            f"I specialize in providing actionable guidance on air quality interpretation, smog exposure reduction, indoor air filtration, commute precautions, and family protective routines. "
+            f"While I track your current environmental conditions in **{loc}** ({cat}, US AQI **{aqi_str}**), I cannot provide an authoritative answer to that unrelated inquiry.\n\n"
+            f"Please feel free to ask any question regarding:\n"
+            f"- Current air quality, US AQI, or PM2.5 levels\n"
+            f"- Daily commute safety and N95 masking\n"
+            f"- Indoor air filtration and window ventilation\n"
+            f"- Outdoor exercise and safe workout windows\n"
+            f"- Safeguarding children and seniors during smog episodes"
             f"{env_context_block}"
         )
 

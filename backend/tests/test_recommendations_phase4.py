@@ -521,3 +521,118 @@ def test_chat_handles_missing_environmental_data_gracefully():
         assert "unavailable" in reply.lower()
         assert "Action" in reply
         assert "Personalization" in reply
+
+
+def test_chat_unseen_natural_language_queries():
+    """Verify that arbitrary naturally phrased questions receive direct, accurate answers without profile regurgitation."""
+    token = create_access_token(subject=1)
+    headers = {"Authorization": f"Bearer {token}"}
+
+    queries = [
+        ("How can I protect myself while travelling to college?", ["transit", "commute", "respirat", "mask", "n95"]),
+        ("My room faces a busy road. What can I do?", ["road", "street", "seal", "window", "infiltrat", "barrier"]),
+        ("Is opening my windows a good idea right now?", ["window", "air", "ventil", "aqi", "shut", "open"]),
+        ("Why is PM2.5 dangerous?", ["pm2.5", "micro", "bloodstream", "alveol", "lung", "particul"]),
+        ("What should I change in my daily routine?", ["routine", "peak", "schedule", "shift", "indoor"]),
+        ("How can I protect elderly members of my family?", ["elderly", "senior", "indoor", "cardiovascular", "vulnerab"]),
+        ("I don't have an air purifier. What alternatives do I have?", ["purifier", "wet mop", "source", "ventil", "box fan", "exhaust"]),
+        ("Should I go cycling this evening?", ["cycl", "exercise", "aerobic", "inhal", "exert", "aqi"]),
+        ("Why is the AQI high even though the weather is pleasant?", ["inversion", "stagnat", "pleasant", "trap", "particul", "clear"]),
+    ]
+
+    for question, expected_keywords in queries:
+        resp = client.post(
+            "/api/recommendations/chat",
+            headers=headers,
+            json={"message": question},
+        )
+        assert resp.status_code == 200, f"Query '{question}' failed with status {resp.status_code}"
+        data = resp.json()["data"]
+        reply = data["reply"]
+
+        # Ensure no raw profile summary regurgitation
+        assert not reply.startswith("Hello Aarav"), f"Regurgitated profile greeting on '{question}'"
+        assert not reply.startswith("Hello! Here is the latest"), f"Regurgitated generic fallback on '{question}'"
+
+        # Check semantic relevance: at least one expected keyword appears
+        lower_reply = reply.lower()
+        matched = any(kw.lower() in lower_reply for kw in expected_keywords)
+        assert matched, f"Query '{question}' did not contain any expected keywords: {expected_keywords}. Got:\n{reply[:300]}"
+
+
+def test_chat_multi_turn_followup_continuity():
+    """Verify multi-turn conversations maintain context across follow-up turns."""
+    token = create_access_token(subject=1)
+    headers = {"Authorization": f"Bearer {token}"}
+
+    turn1_msg = "How can I improve indoor air quality?"
+    turn1_resp = client.post(
+        "/api/recommendations/chat",
+        headers=headers,
+        json={"message": turn1_msg},
+    )
+    assert turn1_resp.status_code == 200
+    turn1_reply = turn1_resp.json()["data"]["reply"]
+
+    # Turn 2: Follow-up question referencing turn 1
+    history = [
+        {"role": "user", "content": turn1_msg},
+        {"role": "model", "content": turn1_reply},
+    ]
+    turn2_resp = client.post(
+        "/api/recommendations/chat",
+        headers=headers,
+        json={
+            "message": "What if I don't have an air purifier?",
+            "history": history,
+        },
+    )
+    assert turn2_resp.status_code == 200
+    turn2_reply = turn2_resp.json()["data"]["reply"]
+
+    # Must directly answer alternatives without generic greeting or resetting context
+    assert not turn2_reply.startswith("Hello Aarav")
+    assert any(term in turn2_reply.lower() for term in ["purifier", "alternative", "wet mop", "source", "ventilation"])
+
+
+def test_chat_out_of_domain_query_handling():
+    """Verify out-of-domain queries are politely redirected without hallucinating or crashing."""
+    token = create_access_token(subject=1)
+    headers = {"Authorization": f"Bearer {token}"}
+
+    resp = client.post(
+        "/api/recommendations/chat",
+        headers=headers,
+        json={"message": "What is the capital of France?"},
+    )
+    assert resp.status_code == 200
+    reply = resp.json()["data"]["reply"]
+
+    # Must acknowledge domain scope
+    assert any(term in reply.lower() for term in ["air quality", "environmental health", "pavitraair", "sustainable"])
+
+
+def test_chat_gemini_exception_falls_back_gracefully():
+    """Verify that an unexpected exception from Gemini falls back to the rule-based fallback smoothly."""
+    token = create_access_token(subject=1)
+    headers = {"Authorization": f"Bearer {token}"}
+
+    with patch.object(
+        recommendation_engine.ai_provider,
+        "is_configured",
+        return_value=True,
+    ), patch.object(
+        recommendation_engine.ai_provider,
+        "generate_chat_response",
+        side_effect=RuntimeError("Google Gemini API network timeout"),
+    ):
+        resp = client.post(
+            "/api/recommendations/chat",
+            headers=headers,
+            json={"message": "How can I reduce my exposure to pollution?"},
+        )
+        assert resp.status_code == 200
+        data = resp.json()["data"]
+        assert data["generation_source"] == "rule_based_fallback"
+        assert "reduce" in data["reply"].lower() or "exposure" in data["reply"].lower()
+

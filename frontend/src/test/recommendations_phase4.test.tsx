@@ -360,4 +360,105 @@ describe('Phase 4: Air Quality Assistant Chat', () => {
       expect(screen.getByText(/Run HEPA purifier on medium speed/i)).toBeInTheDocument();
     });
   });
+
+  it('handles naturally phrased questions and excludes welcome greeting from history payload', async () => {
+    const sendSpy = vi.spyOn(api, 'sendChatMessage').mockResolvedValue({
+      success: true,
+      message: 'OK',
+      data: {
+        reply: 'To mitigate roadside exposure from your window facing a busy corridor, seal window perimeter gaps with weatherstripping tape.',
+        source: 'rule_based_fallback',
+        data_context: {},
+      },
+    });
+
+    render(
+      <AirQualityChat
+        location={MOCK_LOCATION}
+        airQuality={MOCK_AQI_DATA}
+      />
+    );
+
+    const input = screen.getByPlaceholderText(/Ask about outdoor safety/i);
+    fireEvent.change(input, { target: { value: 'My room faces a busy road. What can I do?' } });
+    fireEvent.click(screen.getByRole('button', { name: /Send/i }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(/To mitigate roadside exposure from your window facing a busy corridor/i)
+      ).toBeInTheDocument();
+    });
+
+    // Verify history did NOT include the welcome greeting
+    expect(sendSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        message: 'My room faces a busy road. What can I do?',
+        history: [], // welcome was filtered out!
+      })
+    );
+  });
+
+  it('preserves multi-turn conversation context across follow-up queries', async () => {
+    const sendSpy = vi.spyOn(api, 'sendChatMessage')
+      .mockResolvedValueOnce({
+        success: true,
+        message: 'OK',
+        data: {
+          reply: 'You can use mechanical HEPA air filtration to reduce indoor particulate levels.',
+          source: 'gemini_flash',
+          data_context: {},
+        },
+      })
+      .mockResolvedValueOnce({
+        success: true,
+        message: 'OK',
+        data: {
+          reply: 'If you do not have an air purifier, use wet mopping to prevent dust resuspension and close windows during peak traffic.',
+          source: 'gemini_flash',
+          data_context: {},
+        },
+      });
+
+    render(
+      <AirQualityChat
+        location={MOCK_LOCATION}
+        airQuality={MOCK_AQI_DATA}
+      />
+    );
+
+    const input = screen.getByPlaceholderText(/Ask about outdoor safety/i);
+    const sendBtn = screen.getByRole('button', { name: /Send/i });
+
+    // Turn 1
+    fireEvent.change(input, { target: { value: 'How can I improve indoor air quality?' } });
+    fireEvent.click(sendBtn);
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(/You can use mechanical HEPA air filtration/i)
+      ).toBeInTheDocument();
+    });
+
+    // Turn 2
+    fireEvent.change(input, { target: { value: "What if I don't have an air purifier?" } });
+    fireEvent.click(sendBtn);
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(/If you do not have an air purifier, use wet mopping/i)
+      ).toBeInTheDocument();
+    });
+
+    // Check that second call sent the previous turn in history
+    expect(sendSpy).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        message: "What if I don't have an air purifier?",
+        history: expect.arrayContaining([
+          expect.objectContaining({ role: 'user', content: 'How can I improve indoor air quality?' }),
+          expect.objectContaining({ role: 'model', content: 'You can use mechanical HEPA air filtration to reduce indoor particulate levels.' }),
+        ]),
+      })
+    );
+  });
 });
+

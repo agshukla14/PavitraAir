@@ -78,11 +78,14 @@ export const AirQualityChat: React.FC<AirQualityChatProps> = ({
     setIsLoading(true);
 
     try {
-      // Build conversation history for context continuity
-      const historyPayload = messages.slice(-6).map((m) => ({
-        role: m.role === 'assistant' ? 'model' : 'user',
-        content: m.content,
-      }));
+      // Build conversation history for context continuity (excluding initial intro greeting)
+      const historyPayload = messages
+        .filter((m) => !m.id?.startsWith('welcome'))
+        .slice(-6)
+        .map((m) => ({
+          role: m.role === 'assistant' ? 'model' : 'user',
+          content: m.content,
+        }));
 
       const res = await api.sendChatMessage({
         message: textToSend,
