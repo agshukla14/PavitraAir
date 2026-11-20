@@ -108,6 +108,9 @@ class RecommendationHistoryItem(BaseModel):
 class ChatRequest(BaseModel):
     message: str = Field(..., min_length=2, max_length=1000)
     history: Optional[List[Dict[str, str]]] = Field(default_factory=list)
+    latitude: Optional[float] = Field(default=None, ge=-90.0, le=90.0)
+    longitude: Optional[float] = Field(default=None, ge=-180.0, le=180.0)
+    location: Optional[str] = Field(default=None)
 
 
 class ChatResponse(BaseModel):

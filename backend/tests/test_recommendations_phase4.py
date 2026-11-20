@@ -386,3 +386,138 @@ def test_chat_endpoint_uses_user_context():
     assert resp_kids.status_code == 200
     reply_kids = resp_kids.json()["data"]["reply"]
     assert "child" in reply_kids.lower()
+
+
+def test_chat_direct_answers_user_question_without_profile_dump():
+    token_a = create_access_token(subject=1)
+    headers = {"Authorization": f"Bearer {token_a}"}
+
+    # Ask the exact prompt from user report: "How can I reduce my exposure to pollution?"
+    resp = client.post(
+        "/api/recommendations/chat",
+        headers=headers,
+        json={"message": "How can I reduce my exposure to pollution?"},
+    )
+    assert resp.status_code == 200
+    data = resp.json()["data"]
+    reply = data["reply"]
+
+    # 1. Direct answer first: should directly address exposure reduction
+    assert not reply.startswith("Hello Aarav")
+    assert not reply.startswith("Hello!")
+    assert "reduce" in reply[:200].lower() or "exposure" in reply[:200].lower()
+
+    # 2. 3-5 structured recommendations with Action, Why it matters, and Personalization
+    assert "Action" in reply
+    assert "Why it matters" in reply
+    assert "Personalization" in reply
+
+    # 3. Environmental context and safety notice present
+    assert "Environmental Context" in reply or "US AQI" in reply
+    assert "Preventive lifestyle" in reply or "Safety Notice" in reply
+
+
+def test_chat_profile_aware_responses_for_distinct_users():
+    token_a = create_access_token(subject=1)  # Two-wheeler, has children, purifier
+    token_b = create_access_token(subject=2)  # Walking, living alone, no purifier
+
+    # User A asks about commute
+    resp_a = client.post(
+        "/api/recommendations/chat",
+        headers={"Authorization": f"Bearer {token_a}"},
+        json={"message": "What should I do during my daily commute?"},
+    )
+    assert resp_a.status_code == 200
+    reply_a = resp_a.json()["data"]["reply"]
+    assert "two-wheeler" in reply_a.lower() or "n95" in reply_a.lower()
+
+    # User B asks about indoor air
+    resp_b = client.post(
+        "/api/recommendations/chat",
+        headers={"Authorization": f"Bearer {token_b}"},
+        json={"message": "How should I maintain clean indoor air at home?"},
+    )
+    assert resp_b.status_code == 200
+    reply_b = resp_b.json()["data"]["reply"]
+    # User B has no purifier: should address lack of purifier and indoor source control
+    assert "not currently equipped with an air purifier" in reply_b.lower() or "no air purifier" in reply_b.lower() or "combustion" in reply_b.lower()
+
+
+def test_chat_different_question_categories():
+    token_a = create_access_token(subject=1)
+    headers = {"Authorization": f"Bearer {token_a}"}
+
+    # Category 1: Indoor air quality
+    resp_indoor = client.post(
+        "/api/recommendations/chat",
+        headers=headers,
+        json={"message": "How do I optimize indoor air quality and purifier settings?"},
+    )
+    assert resp_indoor.status_code == 200
+    assert "indoor" in resp_indoor.json()["data"]["reply"].lower()
+    assert "ventilation" in resp_indoor.json()["data"]["reply"].lower()
+
+    # Category 2: Outdoor exercise
+    resp_exercise = client.post(
+        "/api/recommendations/chat",
+        headers=headers,
+        json={"message": "Is it safe to go for an outdoor jog in the morning?"},
+    )
+    assert resp_exercise.status_code == 200
+    assert "exercise" in resp_exercise.json()["data"]["reply"].lower() or "jog" in resp_exercise.json()["data"]["reply"].lower()
+    assert "breathing" in resp_exercise.json()["data"]["reply"].lower() or "cardio" in resp_exercise.json()["data"]["reply"].lower()
+
+    # Category 3: Family and children
+    resp_family = client.post(
+        "/api/recommendations/chat",
+        headers=headers,
+        json={"message": "What precautions should I take for my children and elderly family?"},
+    )
+    assert resp_family.status_code == 200
+    assert "child" in resp_family.json()["data"]["reply"].lower()
+
+
+def test_chat_fallback_generation_when_gemini_unavailable():
+    token_a = create_access_token(subject=1)
+    headers = {"Authorization": f"Bearer {token_a}"}
+
+    with patch.object(recommendation_engine.ai_provider, "is_configured", return_value=False):
+        resp = client.post(
+            "/api/recommendations/chat",
+            headers=headers,
+            json={"message": "How can I reduce my exposure to pollution today?"},
+        )
+        assert resp.status_code == 200
+        data = resp.json()["data"]
+        assert data["generation_source"] == "rule_based_fallback"
+        assert "Key Recommendations:" in data["reply"]
+        assert "Action" in data["reply"]
+        assert "Personalization" in data["reply"]
+        assert "Safety Notice" in data["reply"]
+
+
+def test_chat_handles_missing_environmental_data_gracefully():
+    token_a = create_access_token(subject=1)
+    headers = {"Authorization": f"Bearer {token_a}"}
+
+    # Simulate environment where live atmospheric services return None or are missing
+    with patch(
+        "app.services.recommendation_context.AirQualityService.get_current_air_quality",
+        new_callable=AsyncMock,
+        return_value={"location": "TestCity", "aqi": None, "category": "Data Unavailable", "pm25": None},
+    ), patch(
+        "app.services.recommendation_context.WeatherService.get_current_weather",
+        new_callable=AsyncMock,
+        return_value={"temperature": None, "wind_speed": None, "weather_description": "Unknown"},
+    ), patch.object(recommendation_engine.ai_provider, "is_configured", return_value=False):
+        resp = client.post(
+            "/api/recommendations/chat",
+            headers=headers,
+            json={"message": "How can I reduce my exposure to pollution?"},
+        )
+        assert resp.status_code == 200
+        reply = resp.json()["data"]["reply"]
+        # Must not crash, must not invent fake numbers, and must state telemetry is unavailable
+        assert "unavailable" in reply.lower()
+        assert "Action" in reply
+        assert "Personalization" in reply

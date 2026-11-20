@@ -99,14 +99,20 @@ async def chat_with_assistant(
     payload: ChatRequest,
     latitude: Optional[float] = Query(None, ge=-90.0, le=90.0),
     longitude: Optional[float] = Query(None, ge=-180.0, le=180.0),
+    location: Optional[str] = Query(None),
     current_user: User = Depends(get_current_user),
 ):
+    lat = latitude if latitude is not None else payload.latitude
+    lon = longitude if longitude is not None else payload.longitude
+    loc = location or payload.location
+
     chat_resp = await recommendation_engine.answer_chat_query(
         user=current_user,
         message=payload.message,
         history=payload.history or [],
-        latitude=latitude,
-        longitude=longitude,
+        latitude=lat,
+        longitude=lon,
+        location_name=loc,
     )
 
     return ApiResponse(

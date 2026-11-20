@@ -143,7 +143,23 @@ export const AirQualityChat: React.FC<AirQualityChatProps> = ({
           const trimmed = line.trim();
           if (!trimmed) return <div key={idx} className="h-1" />;
 
-          // Render bullet points
+          // Divider
+          if (trimmed === '---') {
+            return <hr key={idx} className="my-2.5 border-slate-200/80" />;
+          }
+
+          // Sub-bullet point (e.g. "   - ")
+          if (line.startsWith('   - ') || line.startsWith('  - ')) {
+            const bulletText = trimmed.substring(2);
+            return (
+              <div key={idx} className="flex items-start gap-2 pl-4 text-slate-700">
+                <span className="w-1.5 h-1.5 rounded-full bg-slate-400 mt-2 shrink-0" />
+                <span>{renderFormattedText(bulletText)}</span>
+              </div>
+            );
+          }
+
+          // Main bullet points
           if (trimmed.startsWith('- ') || trimmed.startsWith('* ')) {
             const bulletText = trimmed.substring(2);
             return (
@@ -159,8 +175,8 @@ export const AirQualityChat: React.FC<AirQualityChatProps> = ({
             const parts = trimmed.split(/^\d+\.\s/);
             const num = trimmed.match(/^\d+/)?.[0];
             return (
-              <div key={idx} className="flex items-start gap-2 pl-1">
-                <span className="font-bold text-emerald-700 shrink-0 text-xs mt-0.5">
+              <div key={idx} className="flex items-start gap-2 pl-1 pt-1">
+                <span className="font-bold text-emerald-800 shrink-0 text-xs mt-0.5">
                   {num}.
                 </span>
                 <span>{renderFormattedText(parts[1] || '')}</span>
@@ -176,14 +192,21 @@ export const AirQualityChat: React.FC<AirQualityChatProps> = ({
 
   // Basic bold/italic inline parser
   const renderFormattedText = (text: string) => {
-    // Split by **bold**
-    const parts = text.split(/(\*\*.*?\*\*)/g);
+    // Split by **bold** and *italic*
+    const parts = text.split(/(\*\*.*?\*\*|\*.*?\*)/g);
     return parts.map((part, i) => {
       if (part.startsWith('**') && part.endsWith('**')) {
         return (
           <strong key={i} className="font-bold text-slate-900">
             {part.slice(2, -2)}
           </strong>
+        );
+      }
+      if (part.startsWith('*') && part.endsWith('*')) {
+        return (
+          <em key={i} className="italic text-slate-600">
+            {part.slice(1, -1)}
+          </em>
         );
       }
       return part;
@@ -272,11 +295,13 @@ export const AirQualityChat: React.FC<AirQualityChatProps> = ({
 
       {/* Messages Stream */}
       <div className="flex-1 p-4 sm:p-6 overflow-y-auto space-y-4 bg-gradient-to-b from-slate-50/20 to-white">
-        {messages.map((msg) => {
+        {messages.map((msg, index) => {
           const isUser = msg.role === 'user';
+          const isWelcome = !isUser && Boolean(msg.id?.startsWith('welcome'));
+
           return (
             <div
-              key={msg.id}
+              key={msg.id || `msg-${index}`}
               className={`flex gap-3 max-w-3xl ${
                 isUser ? 'ml-auto flex-row-reverse' : 'mr-auto'
               }`}
@@ -286,6 +311,8 @@ export const AirQualityChat: React.FC<AirQualityChatProps> = ({
                 className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 shadow-2xs text-xs font-bold ${
                   isUser
                     ? 'bg-emerald-600 text-white'
+                    : isWelcome
+                    ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
                     : 'bg-slate-100 text-emerald-800 border border-slate-200'
                 }`}
               >
@@ -297,6 +324,8 @@ export const AirQualityChat: React.FC<AirQualityChatProps> = ({
                 className={`rounded-2xl p-4 shadow-2xs ${
                   isUser
                     ? 'bg-emerald-600 text-white rounded-tr-xs'
+                    : isWelcome
+                    ? 'bg-gradient-to-br from-emerald-50/70 via-white to-slate-50 border border-emerald-200/90 text-slate-800 rounded-tl-xs'
                     : 'bg-white border border-slate-200/90 text-slate-800 rounded-tl-xs'
                 }`}
               >
@@ -304,7 +333,7 @@ export const AirQualityChat: React.FC<AirQualityChatProps> = ({
                   <div className="flex items-center justify-between gap-3 mb-2 pb-1.5 border-b border-slate-100">
                     <span className="text-[11px] font-bold text-emerald-800 flex items-center gap-1">
                       <Sparkles className="w-3 h-3 text-emerald-600" />
-                      <span>PavitraAir Environmental Advisor</span>
+                      <span>{isWelcome ? 'Assistant Introduction' : 'PavitraAir Environmental Advisor'}</span>
                     </span>
                     <span className="text-[10px] text-slate-400 flex items-center gap-1">
                       <Clock className="w-2.5 h-2.5" />

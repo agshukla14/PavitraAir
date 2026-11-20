@@ -298,4 +298,66 @@ describe('Phase 4: Air Quality Assistant Chat', () => {
 
     expect(screen.getByText(/Conversation reset/i)).toBeInTheDocument();
   });
+
+  it('separates initial assistant welcome message from actual question responses', async () => {
+    vi.spyOn(api, 'sendChatMessage').mockResolvedValue({
+      success: true,
+      message: 'OK',
+      data: {
+        reply: 'To effectively reduce your daily exposure to pollution in Ahmedabad, prioritize respiratory shielding during transit.\n\n1. **Respiratory In-Transit Defense**\n   - **Action**: Wear a certified N95 respirator.\n   - **Why it matters**: Captures PM2.5 particles.\n   - **Personalization**: Tailored to your Two-wheeler commute.',
+        source: 'rule_based_fallback',
+        data_context: {},
+      },
+    });
+
+    render(
+      <AirQualityChat
+        location={MOCK_LOCATION}
+        airQuality={MOCK_AQI_DATA}
+      />
+    );
+
+    // Initial welcome banner is labeled 'Assistant Introduction'
+    expect(screen.getByText('Assistant Introduction')).toBeInTheDocument();
+
+    // Ask question
+    const input = screen.getByPlaceholderText(/Ask about outdoor safety/i);
+    fireEvent.change(input, { target: { value: 'How can I reduce my exposure to pollution?' } });
+    fireEvent.click(screen.getByRole('button', { name: /Send/i }));
+
+    // Upon answer, question response is labeled 'PavitraAir Environmental Advisor'
+    await waitFor(() => {
+      expect(screen.getByText('PavitraAir Environmental Advisor')).toBeInTheDocument();
+      expect(screen.getByText(/To effectively reduce your daily exposure to pollution in Ahmedabad/i)).toBeInTheDocument();
+      expect(screen.getByText(/Wear a certified N95 respirator/i)).toBeInTheDocument();
+    });
+  });
+
+  it('renders structured category recommendations for indoor air filtration', async () => {
+    vi.spyOn(api, 'sendChatMessage').mockResolvedValue({
+      success: true,
+      message: 'OK',
+      data: {
+        reply: 'Improving indoor air quality requires three coordinated actions: controlling internal combustion and running HEPA filtration.\n\n1. **Continuous Purifier Duty Cycles**\n   - **Action**: Run HEPA purifier on medium speed.\n   - **Why it matters**: Extracts fine particulate continuously.\n   - **Personalization**: Tailored to your active air purifier.',
+        source: 'rule_based_fallback',
+        data_context: {},
+      },
+    });
+
+    render(
+      <AirQualityChat
+        location={MOCK_LOCATION}
+        airQuality={MOCK_AQI_DATA}
+      />
+    );
+
+    const input = screen.getByPlaceholderText(/Ask about outdoor safety/i);
+    fireEvent.change(input, { target: { value: 'How do I optimize indoor air quality?' } });
+    fireEvent.click(screen.getByRole('button', { name: /Send/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/Improving indoor air quality requires three coordinated actions/i)).toBeInTheDocument();
+      expect(screen.getByText(/Run HEPA purifier on medium speed/i)).toBeInTheDocument();
+    });
+  });
 });
