@@ -24,6 +24,10 @@ class User(Base):
     lifestyle = relationship("LifestylePreference", back_populates="user", uselist=False, cascade="all, delete-orphan")
     activities = relationship("UserActivity", back_populates="user", cascade="all, delete-orphan")
     recommendations = relationship("RecommendationRecord", back_populates="user", cascade="all, delete-orphan")
+    action_plans = relationship("DailyActionPlan", back_populates="user", cascade="all, delete-orphan")
+    indoor_plans = relationship("IndoorGuidancePlan", back_populates="user", cascade="all, delete-orphan")
+    sustainability_logs = relationship("SustainabilityActionLog", back_populates="user", cascade="all, delete-orphan")
+    challenge_participations = relationship("ChallengeParticipation", back_populates="user", cascade="all, delete-orphan")
 
     def __repr__(self):
         return f"<User id={self.id} email='{self.email}' full_name='{self.full_name}'>"

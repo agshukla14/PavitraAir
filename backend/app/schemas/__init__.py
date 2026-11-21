@@ -39,6 +39,45 @@ from .recommendation import (
     ChatResponse,
     RecommendationProviderStatus,
 )
+from .action_plan import (
+    DailyActionItemSchema,
+    DailyActionPlanResponse,
+    ActionItemUpdatePayload,
+    GeneratePlanRequest,
+)
+from .indoor import (
+    IndoorActionItemSchema,
+    IndoorGuidancePlanResponse,
+    IndoorItemUpdatePayload,
+    RefreshIndoorRequest,
+)
+from .impact import (
+    EmissionFactorItem,
+    ModeComparisonItem,
+    UserBaselineFootprint,
+    SustainabilityActionLogSchema,
+    ImpactSummaryResponse,
+    LogActionRequest,
+)
+from .simulator import (
+    SimulatorScenarioRequest,
+    CarbonOutcome,
+    CostOutcome,
+    ExposureOutcome,
+    AssumptionItem,
+    ScenarioPreset,
+    SimulatorRunResponse,
+    SimulatorDefaultsResponse,
+)
+from .community import (
+    UserParticipationItem,
+    CommunityChallengeItem,
+    CommunityCollectiveImpact,
+    LeaderboardEntry,
+    CommunityOverviewResponse,
+    LogProgressRequest,
+    LogProgressResponse,
+)
 
 __all__ = [
     "ApiResponse",
@@ -81,4 +120,33 @@ __all__ = [
     "ChatRequest",
     "ChatResponse",
     "RecommendationProviderStatus",
+    "DailyActionItemSchema",
+    "DailyActionPlanResponse",
+    "ActionItemUpdatePayload",
+    "GeneratePlanRequest",
+    "IndoorActionItemSchema",
+    "IndoorGuidancePlanResponse",
+    "IndoorItemUpdatePayload",
+    "RefreshIndoorRequest",
+    "EmissionFactorItem",
+    "ModeComparisonItem",
+    "UserBaselineFootprint",
+    "SustainabilityActionLogSchema",
+    "ImpactSummaryResponse",
+    "LogActionRequest",
+    "SimulatorScenarioRequest",
+    "CarbonOutcome",
+    "CostOutcome",
+    "ExposureOutcome",
+    "AssumptionItem",
+    "ScenarioPreset",
+    "SimulatorRunResponse",
+    "SimulatorDefaultsResponse",
+    "UserParticipationItem",
+    "CommunityChallengeItem",
+    "CommunityCollectiveImpact",
+    "LeaderboardEntry",
+    "CommunityOverviewResponse",
+    "LogProgressRequest",
+    "LogProgressResponse",
 ]

@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session
 
 from ..core.database import get_db
 from ..core.deps import get_current_user
+from ..core.rate_limiter import rate_limit_ai_endpoints
 from ..models.user import User
 from ..schemas.common import ApiResponse
 from ..schemas.recommendation import (
@@ -47,6 +48,7 @@ async def get_personalized_recommendations(
     location: Optional[str] = Query(None, description="Optional override location name"),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
+    _rate_limit: None = Depends(rate_limit_ai_endpoints),
 ):
     recommendations_resp = await recommendation_engine.get_personalized_recommendations(
         user=current_user,
@@ -101,6 +103,7 @@ async def chat_with_assistant(
     longitude: Optional[float] = Query(None, ge=-180.0, le=180.0),
     location: Optional[str] = Query(None),
     current_user: User = Depends(get_current_user),
+    _rate_limit: None = Depends(rate_limit_ai_endpoints),
 ):
     lat = latitude if latitude is not None else payload.latitude
     lon = longitude if longitude is not None else payload.longitude

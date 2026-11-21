@@ -359,6 +359,8 @@ export interface ChatMessage {
   role: 'user' | 'assistant' | 'model';
   content: string;
   timestamp?: string;
+  source?: 'gemini' | 'rule_based_fallback' | string;
+  resolved_location?: string;
 }
 
 export interface ChatRequest {
@@ -371,8 +373,13 @@ export interface ChatRequest {
 
 export interface ChatResponse {
   reply: string;
-  source: string;
-  data_context: Record<string, any>;
+  generation_source?: string;
+  source?: string;
+  data_context?: Record<string, any>;
+  context_used?: Record<string, any>;
+  timestamp?: string;
+  resolved_location?: string;
+  resolution_mode?: string;
 }
 
 export interface RecommendationProviderStatus {
@@ -382,4 +389,360 @@ export interface RecommendationProviderStatus {
   fallback_available: boolean;
   aqi_standard: string;
 }
+
+// ==========================================
+// Phase 5: Daily Action Planner Types
+// ==========================================
+
+export type ActionTimeSlot = 'morning' | 'afternoon' | 'evening';
+export type ActionPriority = 'high' | 'medium' | 'low';
+
+export interface DailyActionItem {
+  id: number;
+  plan_id: number;
+  time_slot: ActionTimeSlot;
+  title: string;
+  description: string;
+  category: string;
+  priority: ActionPriority;
+  action?: string | null;
+  timing_reason?: string | null;
+  is_completed: boolean;
+  order_index: number;
+}
+
+export interface DailyActionPlan {
+  id: number;
+  user_id: number;
+  plan_date: string;
+  location_name: string;
+  summary?: string | null;
+  overall_status?: string | null;
+  generation_source: 'gemini' | 'rule_based_fallback' | string;
+  environmental_context: {
+    location?: string;
+    latitude?: number;
+    longitude?: number;
+    aqi?: number;
+    aqi_category?: string;
+    pm25?: number;
+    pm10?: number;
+    temperature?: number;
+    humidity?: number;
+    wind_speed?: number;
+    wind_compass?: string;
+    weather_description?: string;
+    recorded_at?: string;
+    [key: string]: any;
+  };
+  total_items: number;
+  completed_items: number;
+  completion_percentage: number;
+  items: DailyActionItem[];
+  created_at: string;
+  updated_at: string;
+}
+
+// ==========================================
+// Phase 6: Indoor Air Quality Optimizer Types
+// ==========================================
+
+export type IndoorZone = 'kitchen' | 'bedroom' | 'living_area' | 'cleaning';
+
+export interface IndoorActionItem {
+  id: number;
+  plan_id: number;
+  zone: IndoorZone;
+  title: string;
+  description: string;
+  action?: string | null;
+  rationale?: string | null;
+  priority: 'high' | 'medium' | 'low';
+  is_completed: boolean;
+  order_index: number;
+}
+
+export interface IndoorGuidancePlan {
+  id: number;
+  user_id: number;
+  plan_date: string;
+  location_name: string;
+  ventilation_status: string;
+  ventilation_summary?: string | null;
+  purifier_strategy_summary?: string | null;
+  overall_status?: string | null;
+  generation_source: 'gemini' | 'rule_based_fallback' | string;
+  environmental_context: {
+    location?: string;
+    latitude?: number;
+    longitude?: number;
+    aqi?: number;
+    aqi_category?: string;
+    pm25?: number;
+    pm10?: number;
+    temperature?: number;
+    humidity?: number;
+    wind_speed?: number;
+    wind_compass?: string;
+    weather_description?: string;
+    recorded_at?: string;
+    [key: string]: any;
+  };
+  safety_disclosure: string;
+  total_items: number;
+  completed_items: number;
+  completion_percentage: number;
+  items: IndoorActionItem[];
+  created_at: string;
+  updated_at: string;
+}
+
+// ==========================================
+// Phase 7: Environmental Impact Calculator Types
+// ==========================================
+
+export interface EmissionFactorItem {
+  mode_key: string;
+  display_name: string;
+  factor_kg_co2_per_km: number;
+  description: string;
+}
+
+export interface ModeComparisonItem {
+  mode_key: string;
+  display_name: string;
+  category: string;
+  factor_kg_co2_per_km: number;
+  weekly_co2_kg: number;
+  annual_co2_kg: number;
+  potential_annual_savings_kg: number;
+  is_user_baseline: boolean;
+}
+
+export interface UserBaselineFootprint {
+  baseline_mode: string;
+  baseline_display_name: string;
+  one_way_km: number;
+  weekly_km: number;
+  weekly_co2_kg: number;
+  monthly_co2_kg: number;
+  annual_co2_kg: number;
+}
+
+export interface SustainabilityActionLog {
+  id: number;
+  user_id: number;
+  action_type: string;
+  title: string;
+  baseline_mode: string;
+  switched_mode: string;
+  distance_km: number;
+  co2_saved_kg: number;
+  note?: string | null;
+  logged_at: string;
+  created_at: string;
+}
+
+export interface ImpactSummaryResponse {
+  baseline: UserBaselineFootprint;
+  mode_comparisons: ModeComparisonItem[];
+  total_co2_saved_kg: number;
+  total_distance_km: number;
+  total_actions_logged: number;
+  tree_seedlings_equivalent: number;
+  recent_logs: SustainabilityActionLog[];
+  methodology_disclosure: string;
+  scientific_distinction_note: string;
+}
+
+export interface LogActionRequest {
+  action_type?: string;
+  title?: string;
+  baseline_mode: string;
+  switched_mode: string;
+  distance_km: number;
+  note?: string;
+}
+
+// ==========================================
+// Phase 8: What-If Simulator Types
+// ==========================================
+
+export interface SimulatorScenarioRequest {
+  baseline_mode: string;
+  target_mode: string;
+  one_way_distance_km: number;
+  working_days_per_week: number;
+  wfh_days_per_week: number;
+  peak_traffic_avoidance: boolean;
+  location_name?: string;
+  latitude?: number;
+  longitude?: number;
+}
+
+export interface CarbonOutcome {
+  baseline_weekly_co2_kg: number;
+  simulated_weekly_co2_kg: number;
+  baseline_monthly_co2_kg: number;
+  simulated_monthly_co2_kg: number;
+  baseline_annual_co2_kg: number;
+  simulated_annual_co2_kg: number;
+  weekly_co2_saved_kg: number;
+  annual_co2_saved_kg: number;
+  percentage_co2_reduction: number;
+  tree_seedlings_equivalent: number;
+}
+
+export interface CostOutcome {
+  baseline_cost_per_km_inr: number;
+  target_cost_per_km_inr: number;
+  baseline_monthly_cost_inr: number;
+  simulated_monthly_cost_inr: number;
+  baseline_annual_cost_inr: number;
+  simulated_annual_cost_inr: number;
+  monthly_cost_savings_inr: number;
+  annual_cost_savings_inr: number;
+  percentage_cost_reduction: number;
+  cost_disclaimer: string;
+}
+
+export interface ExposureOutcome {
+  exposure_level: string;
+  exposure_badge: string;
+  exposure_title: string;
+  exposure_warning: string;
+  health_recommendation: string;
+  peak_traffic_benefit?: string | null;
+  current_city_aqi?: number | null;
+  current_city_pm25?: number | null;
+  current_aqi_category?: string | null;
+  inhalation_factor_comparison: string;
+}
+
+export interface AssumptionItem {
+  parameter: string;
+  value: string;
+  unit: string;
+  basis: string;
+}
+
+export interface ScenarioPreset {
+  id: string;
+  title: string;
+  description: string;
+  target_mode: string;
+  wfh_days_per_week: number;
+  peak_traffic_avoidance: boolean;
+  badge: string;
+}
+
+export interface SimulatorRunResponse {
+  scenario_inputs: SimulatorScenarioRequest;
+  baseline_display_name: string;
+  target_display_name: string;
+  in_office_days_per_week: number;
+  baseline_weekly_km: number;
+  simulated_weekly_km: number;
+  carbon: CarbonOutcome;
+  cost: CostOutcome;
+  exposure: ExposureOutcome;
+  assumptions: AssumptionItem[];
+  methodology_notes: string;
+  transition_advice: string;
+  generation_source: string;
+}
+
+export interface SimulatorDefaultsResponse {
+  baseline_mode: string;
+  target_mode: string;
+  one_way_distance_km: number;
+  working_days_per_week: number;
+  wfh_days_per_week: number;
+  peak_traffic_avoidance: boolean;
+  user_occupation?: string | null;
+  user_city?: string | null;
+  current_aqi?: number | null;
+  current_pm25?: number | null;
+  current_aqi_category?: string | null;
+  presets: ScenarioPreset[];
+  available_modes: Array<{
+    mode_key: string;
+    display_name: string;
+    category: string;
+    factor: number;
+  }>;
+}
+
+// ==========================================
+// Phase 9: Community Challenges & Leaderboard
+// ==========================================
+
+export interface UserParticipationItem {
+  participation_id: number;
+  progress_value: number;
+  target_value: number;
+  unit: string;
+  progress_percentage: number;
+  is_completed: boolean;
+  co2_saved_kg: number;
+  joined_at: string;
+  completed_at?: string | null;
+}
+
+export interface CommunityChallengeItem {
+  id: number;
+  slug: string;
+  title: string;
+  description: string;
+  category: 'transport' | 'indoor_air' | 'household' | 'emission_reduction' | string;
+  target_value: number;
+  unit: string;
+  co2_impact_per_unit_kg: number;
+  total_co2_potential_kg: number;
+  duration_days: number;
+  difficulty: 'easy' | 'medium' | 'hard' | string;
+  is_active: boolean;
+  participant_count: number;
+  user_participation?: UserParticipationItem | null;
+}
+
+export interface CommunityCollectiveImpact {
+  total_members: number;
+  active_enrollments: number;
+  total_completed_challenges: number;
+  total_co2_saved_kg: number;
+  tree_seedlings_equivalent: number;
+  impact_disclaimer: string;
+}
+
+export interface LeaderboardEntry {
+  rank: number;
+  user_id: number;
+  display_name: string;
+  completed_challenges: number;
+  active_challenges: number;
+  total_co2_saved_kg: number;
+  is_current_user: boolean;
+}
+
+export interface CommunityOverviewResponse {
+  collective_impact: CommunityCollectiveImpact;
+  challenges: CommunityChallengeItem[];
+  leaderboard: LeaderboardEntry[];
+  current_user_rank?: number | null;
+  privacy_assurance: string;
+}
+
+export interface LogProgressRequest {
+  increment?: number;
+}
+
+export interface LogProgressResponse {
+  challenge: CommunityChallengeItem;
+  new_progress_value: number;
+  is_completed: boolean;
+  co2_saved_increment_kg: number;
+}
+
+
 

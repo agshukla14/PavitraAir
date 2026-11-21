@@ -17,6 +17,19 @@ import {
   ChatRequest,
   ChatResponse,
   RecommendationProviderStatus,
+  DailyActionPlan,
+  IndoorGuidancePlan,
+  EmissionFactorItem,
+  ImpactSummaryResponse,
+  LogActionRequest,
+  SustainabilityActionLog,
+  SimulatorDefaultsResponse,
+  SimulatorRunResponse,
+  SimulatorScenarioRequest,
+  CommunityOverviewResponse,
+  CommunityChallengeItem,
+  LogProgressRequest,
+  LogProgressResponse,
 } from '../types';
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || '';
@@ -363,6 +376,209 @@ class ApiClient {
     return await this.request<ApiResponse<RecommendationProviderStatus>>(
       '/api/recommendations/status'
     );
+  }
+
+  // ==========================================
+  // Phase 5: Daily Action Planner
+  // ==========================================
+
+  async getTodayActionPlan(params?: {
+    latitude?: number;
+    longitude?: number;
+    location?: string;
+  }): Promise<ApiResponse<DailyActionPlan>> {
+    const q = new URLSearchParams();
+    if (params?.latitude !== undefined && params?.latitude !== null) {
+      q.append('latitude', String(params.latitude));
+    }
+    if (params?.longitude !== undefined && params?.longitude !== null) {
+      q.append('longitude', String(params.longitude));
+    }
+    if (params?.location) {
+      q.append('location', params.location);
+    }
+    const queryStr = q.toString() ? `?${q.toString()}` : '';
+    return await this.request<ApiResponse<DailyActionPlan>>(`/api/planner/today${queryStr}`);
+  }
+
+  async regenerateActionPlan(params?: {
+    latitude?: number;
+    longitude?: number;
+    location?: string;
+  }): Promise<ApiResponse<DailyActionPlan>> {
+    const q = new URLSearchParams();
+    if (params?.latitude !== undefined && params?.latitude !== null) {
+      q.append('latitude', String(params.latitude));
+    }
+    if (params?.longitude !== undefined && params?.longitude !== null) {
+      q.append('longitude', String(params.longitude));
+    }
+    if (params?.location) {
+      q.append('location', params.location);
+    }
+    const queryStr = q.toString() ? `?${q.toString()}` : '';
+    return await this.request<ApiResponse<DailyActionPlan>>(`/api/planner/generate${queryStr}`, {
+      method: 'POST',
+      body: JSON.stringify(params || {}),
+    });
+  }
+
+  async toggleActionItem(
+    itemId: number,
+    isCompleted: boolean
+  ): Promise<ApiResponse<DailyActionPlan>> {
+    return await this.request<ApiResponse<DailyActionPlan>>(`/api/planner/items/${itemId}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ is_completed: isCompleted }),
+    });
+  }
+
+  // ==========================================
+  // Phase 6: Indoor Air Quality Optimizer
+  // ==========================================
+
+  async getIndoorGuidance(params?: {
+    latitude?: number;
+    longitude?: number;
+    location?: string;
+  }): Promise<ApiResponse<IndoorGuidancePlan>> {
+    const q = new URLSearchParams();
+    if (params?.latitude !== undefined && params?.latitude !== null) {
+      q.append('latitude', String(params.latitude));
+    }
+    if (params?.longitude !== undefined && params?.longitude !== null) {
+      q.append('longitude', String(params.longitude));
+    }
+    if (params?.location) {
+      q.append('location', params.location);
+    }
+    const queryStr = q.toString() ? `?${q.toString()}` : '';
+    return await this.request<ApiResponse<IndoorGuidancePlan>>(`/api/indoor/guidance${queryStr}`);
+  }
+
+  async refreshIndoorGuidance(params?: {
+    latitude?: number;
+    longitude?: number;
+    location?: string;
+  }): Promise<ApiResponse<IndoorGuidancePlan>> {
+    const q = new URLSearchParams();
+    if (params?.latitude !== undefined && params?.latitude !== null) {
+      q.append('latitude', String(params.latitude));
+    }
+    if (params?.longitude !== undefined && params?.longitude !== null) {
+      q.append('longitude', String(params.longitude));
+    }
+    if (params?.location) {
+      q.append('location', params.location);
+    }
+    const queryStr = q.toString() ? `?${q.toString()}` : '';
+    return await this.request<ApiResponse<IndoorGuidancePlan>>(`/api/indoor/refresh${queryStr}`, {
+      method: 'POST',
+      body: JSON.stringify(params || {}),
+    });
+  }
+
+  async toggleIndoorItem(
+    itemId: number,
+    isCompleted: boolean
+  ): Promise<ApiResponse<IndoorGuidancePlan>> {
+    return await this.request<ApiResponse<IndoorGuidancePlan>>(`/api/indoor/items/${itemId}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ is_completed: isCompleted }),
+    });
+  }
+
+  // ==========================================
+  // Phase 7: Environmental Impact Calculator
+  // ==========================================
+
+  async getImpactSummary(): Promise<ApiResponse<ImpactSummaryResponse>> {
+    return await this.request<ApiResponse<ImpactSummaryResponse>>('/api/impact/summary');
+  }
+
+  async getEmissionFactors(): Promise<ApiResponse<EmissionFactorItem[]>> {
+    return await this.request<ApiResponse<EmissionFactorItem[]>>('/api/impact/factors');
+  }
+
+  async logSustainabilityAction(
+    data: LogActionRequest
+  ): Promise<ApiResponse<SustainabilityActionLog>> {
+    return await this.request<ApiResponse<SustainabilityActionLog>>('/api/impact/log', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+  }
+
+  async deleteSustainabilityAction(logId: number): Promise<ApiResponse<boolean>> {
+    return await this.request<ApiResponse<boolean>>(`/api/impact/log/${logId}`, {
+      method: 'DELETE',
+    });
+  }
+
+  // ==========================================
+  // Phase 8: What-If Simulator
+  // ==========================================
+
+  async getSimulatorDefaults(params?: {
+    location?: string;
+    latitude?: number;
+    longitude?: number;
+  }): Promise<ApiResponse<SimulatorDefaultsResponse>> {
+    const q = new URLSearchParams();
+    if (params?.latitude !== undefined && params?.latitude !== null) {
+      q.append('latitude', String(params.latitude));
+    }
+    if (params?.longitude !== undefined && params?.longitude !== null) {
+      q.append('longitude', String(params.longitude));
+    }
+    if (params?.location) {
+      q.append('location', params.location);
+    }
+    const queryStr = q.toString() ? `?${q.toString()}` : '';
+    return await this.request<ApiResponse<SimulatorDefaultsResponse>>(`/api/simulator/defaults${queryStr}`);
+  }
+
+  async runSimulation(
+    data: SimulatorScenarioRequest
+  ): Promise<ApiResponse<SimulatorRunResponse>> {
+    return await this.request<ApiResponse<SimulatorRunResponse>>('/api/simulator/run', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+  }
+
+  // ==========================================
+  // Phase 9: Community Challenges & Leaderboard
+  // ==========================================
+
+  async getCommunityOverview(): Promise<ApiResponse<CommunityOverviewResponse>> {
+    return await this.request<ApiResponse<CommunityOverviewResponse>>('/api/community/overview');
+  }
+
+  async getCommunityChallenges(): Promise<ApiResponse<CommunityChallengeItem[]>> {
+    return await this.request<ApiResponse<CommunityChallengeItem[]>>('/api/community/challenges');
+  }
+
+  async joinCommunityChallenge(challengeId: number): Promise<ApiResponse<CommunityChallengeItem>> {
+    return await this.request<ApiResponse<CommunityChallengeItem>>(`/api/community/challenges/${challengeId}/join`, {
+      method: 'POST',
+    });
+  }
+
+  async logCommunityProgress(
+    challengeId: number,
+    data: LogProgressRequest = { increment: 1.0 }
+  ): Promise<ApiResponse<LogProgressResponse>> {
+    return await this.request<ApiResponse<LogProgressResponse>>(`/api/community/challenges/${challengeId}/progress`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+  }
+
+  async leaveCommunityChallenge(challengeId: number): Promise<ApiResponse<boolean>> {
+    return await this.request<ApiResponse<boolean>>(`/api/community/challenges/${challengeId}/leave`, {
+      method: 'DELETE',
+    });
   }
 }
 

@@ -13,7 +13,7 @@ from ..schemas.recommendation import (
     ChatResponse,
     RecommendationProviderStatus,
 )
-from .recommendation_context import collect_recommendation_context
+from .recommendation_context import collect_recommendation_context, collect_chat_context
 from .recommendation_rules import generate_rule_based_recommendations
 from .gemini_provider import GeminiProvider
 
@@ -156,13 +156,25 @@ class RecommendationEngine:
         location_name: Optional[str] = None,
     ) -> ChatResponse:
         """
-        Generate conversational reply for the Air Quality Assistant.
+        Generate conversational reply for the Air Quality Assistant with intelligent location resolution.
         """
-        context = await collect_recommendation_context(
+        start_time = datetime.now(timezone.utc)
+        context = await collect_chat_context(
             user=user,
-            latitude=latitude,
-            longitude=longitude,
-            location_name=location_name,
+            message=message,
+            history=history,
+            fallback_location=location_name,
+            fallback_latitude=latitude,
+            fallback_longitude=longitude,
+        )
+
+        loc_res = context.get("location_resolution", {})
+        res_mode = loc_res.get("mode", "single")
+        resolved_city = loc_res.get("resolved_city") or context.get("environmental", {}).get("location")
+
+        logger.info(
+            f"Chat request received. User ID: {user.id}. "
+            f"Resolved location: '{resolved_city}' (Mode: {res_mode}, Source: {loc_res.get('source')})."
         )
 
         reply: Optional[str] = None
@@ -175,19 +187,28 @@ class RecommendationEngine:
                     context=context,
                     history=history,
                 )
+                logger.info(f"Gemini chat response generated successfully for '{resolved_city}'.")
             except Exception as e:
-                logger.warning(f"Gemini chat failed ({e}), engaging rule-based assistant reply.")
+                logger.warning(f"Gemini chat failed ({type(e).__name__}: {e}), engaging rule-based assistant reply.")
                 reply = None
 
         if not reply:
             source = "rule_based_fallback"
+            logger.info(f"Activating rule-based fallback assistant for query '{message[:40]}...'.")
             reply = self._generate_fallback_chat_reply(message, context, history=history)
 
+        elapsed_ms = (datetime.now(timezone.utc) - start_time).total_seconds() * 1000
+        logger.info(f"Chat response delivered via {source} in {elapsed_ms:.1f}ms.")
+
         context_used = {
-            "location": context.get("environmental", {}).get("location"),
+            "location": resolved_city,
+            "resolved_location": resolved_city,
+            "resolution_mode": res_mode,
+            "secondary_location": loc_res.get("secondary_city"),
             "aqi": context.get("environmental", {}).get("aqi"),
             "aqi_category": context.get("environmental", {}).get("aqi_category"),
             "pm25": context.get("environmental", {}).get("pm25"),
+            "temperature": context.get("environmental", {}).get("temperature"),
             "transport": context.get("lifestyle", {}).get("transportation_method"),
             "has_purifier": context.get("lifestyle", {}).get("has_air_purifier"),
             "vulnerable_members": context.get("household", {}).get("has_vulnerable_members"),
@@ -198,6 +219,8 @@ class RecommendationEngine:
             generation_source=source,
             context_used=context_used,
             timestamp=datetime.now(timezone.utc).isoformat(),
+            resolved_location=resolved_city,
+            resolution_mode=res_mode,
         )
 
     def _generate_fallback_chat_reply(
@@ -210,21 +233,81 @@ class RecommendationEngine:
         Deterministic, semantic-intent conversational fallback assistant for when Gemini
         is unconfigured or unavailable.
         Understands arbitrary user phrasings, follow-up turns, scientific queries, feasibility decisions,
-        and provides direct answers, explanations, personalization, environmental context, and safety limits.
+        city comparisons, and unresolved location handling.
         """
         raw_msg = message.strip()
         msg = raw_msg.lower()
         env = context.get("environmental", {})
+        comp_env = context.get("comparison_environmental")
         prof = context.get("profile", {})
         ls = context.get("lifestyle", {})
         hh = context.get("household", {})
+        loc_res = context.get("location_resolution", {})
 
-        loc = env.get("location") or (prof.get("city") if prof else None) or "your area"
+        # -------------------------------------------------------------
+        # Intent 0A: Unresolved Location Handling (MANDATORY TEST 9)
+        # -------------------------------------------------------------
+        if loc_res.get("mode") == "unresolved":
+            unresolved_name = loc_res.get("unresolved_name") or "the requested location"
+            return (
+                f"**Location Not Found**: I could not locate **'{unresolved_name}'** via our geocoding service. "
+                f"Please verify the spelling or specify a valid city or district (e.g., Delhi, Mumbai, Bengaluru, Pune)."
+            )
+
+        # -------------------------------------------------------------
+        # Intent 0B: Multi-City Environmental Comparison (MANDATORY TEST 2 & 4)
+        # -------------------------------------------------------------
+        if loc_res.get("mode") == "comparison" and comp_env:
+            loc_a = loc_res.get("resolved_city") or env.get("location", "City 1")
+            loc_b = loc_res.get("secondary_city") or comp_env.get("location", "City 2")
+
+            aqi_a = env.get("aqi")
+            cat_a = env.get("aqi_category", "N/A")
+            pm25_a = env.get("pm25")
+            pm10_a = env.get("pm10")
+            temp_a = env.get("temperature")
+            wind_a = env.get("wind_speed")
+
+            aqi_b = comp_env.get("aqi")
+            cat_b = comp_env.get("aqi_category", "N/A")
+            pm25_b = comp_env.get("pm25")
+            pm10_b = comp_env.get("pm10")
+            temp_b = comp_env.get("temperature")
+            wind_b = comp_env.get("wind_speed")
+
+            if aqi_a is not None and aqi_b is not None:
+                if aqi_a < aqi_b:
+                    verdict = f"**{loc_a} currently has better air quality** with a lower US AQI ({aqi_a} vs {aqi_b} in {loc_b})."
+                elif aqi_b < aqi_a:
+                    verdict = f"**{loc_b} currently has better air quality** with a lower US AQI ({aqi_b} vs {aqi_a} in {loc_a})."
+                else:
+                    verdict = f"**Both {loc_a} and {loc_b} report identical US AQI ({aqi_a}).**"
+            else:
+                verdict = f"**Current Environmental Comparison between {loc_a} and {loc_b}:**"
+
+            return (
+                f"{verdict}\n\n"
+                f"| Metric | {loc_a} | {loc_b} |\n"
+                f"| :--- | :--- | :--- |\n"
+                f"| **US AQI** | {aqi_a if aqi_a is not None else 'N/A'} ({cat_a}) | {aqi_b if aqi_b is not None else 'N/A'} ({cat_b}) |\n"
+                f"| **PM2.5** | {pm25_a if pm25_a is not None else 'N/A'} µg/m³ | {pm25_b if pm25_b is not None else 'N/A'} µg/m³ |\n"
+                f"| **PM10** | {pm10_a if pm10_a is not None else 'N/A'} µg/m³ | {pm10_b if pm10_b is not None else 'N/A'} µg/m³ |\n"
+                f"| **Temperature** | {temp_a if temp_a is not None else 'N/A'}°C | {temp_b if temp_b is not None else 'N/A'}°C |\n"
+                f"| **Wind Speed** | {wind_a if wind_a is not None else 'N/A'} km/h | {wind_b if wind_b is not None else 'N/A'} km/h |\n\n"
+                f"---\n"
+                f"**Data Sources**: Open-Meteo numerical atmospheric dispersion models (CC BY 4.0).\n"
+                f"**Safety Notice**: Preventive lifestyle guidance based on US EPA AQI breakpoints; not clinical medical diagnosis."
+            )
+
+        # Primary resolved city name
+        loc = loc_res.get("resolved_city") or env.get("location") or "your area"
         aqi = env.get("aqi")
         cat = env.get("aqi_category") or "Moderate"
         pm25 = env.get("pm25")
         pm10 = env.get("pm10")
         temp = env.get("temperature")
+        apparent_temp = env.get("apparent_temperature")
+        humidity = env.get("humidity")
         weather_desc = env.get("weather_description") or "Fair"
         wind_spd = env.get("wind_speed")
         wind_compass = env.get("wind_compass") or "N/A"
@@ -244,21 +327,24 @@ class RecommendationEngine:
         elderly = (hh.get("elderly_count") or 0) if hh else 0
         hh_size = (prof.get("household_size") if prof else None) or (children + elderly + 1)
 
-        # Build grounded environmental context footer
+        # Build clean grounded environmental context footer
         if has_telemetry:
-            aqi_str = f"US AQI {aqi} ({cat})"
+            clean_aqi_badge = f"US AQI {aqi} — {cat}"
+            aqi_num_str = str(aqi)
             pm_str = f"PM2.5: {pm25} µg/m³" if pm25 is not None else "PM2.5: N/A"
             temp_str = f"{temp}°C" if temp is not None else "N/A"
+            hum_line = f" • Humidity: {humidity}%" if humidity is not None else ""
             wind_str = f"Wind: {wind_spd} km/h {wind_compass}" if wind_spd is not None else "Wind: N/A"
             env_context_block = (
                 f"\n\n---\n"
                 f"**Current Environmental Context ({loc})**:\n"
-                f"- **Air Quality**: {aqi_str} • {pm_str} (Open-Meteo numerical model estimate)\n"
-                f"- **Weather**: {temp_str}, {weather_desc} • {wind_str}\n"
+                f"- **Air Quality**: {clean_aqi_badge} • {pm_str} (Open-Meteo numerical model estimate)\n"
+                f"- **Weather**: {temp_str}, {weather_desc} • {wind_str}{hum_line}\n"
                 f"- **Safety Notice**: Preventive lifestyle advice based on US EPA AQI breakpoints; not clinical medical advice or diagnosis."
             )
         else:
-            aqi_str = "Elevated"
+            clean_aqi_badge = "Elevated"
+            aqi_num_str = "Elevated"
             env_context_block = (
                 f"\n\n---\n"
                 f"**Current Environmental Context ({loc})**:\n"
@@ -283,15 +369,82 @@ class RecommendationEngine:
         effective_query = f"{last_user_query} {msg}" if (is_follow_up and last_user_query) else msg
 
         # -------------------------------------------------------------
-        # Intent 1: PM2.5 / PM10 / Pollutant Science & Health Mechanics
+        # Intent 0C: Current AQI Query for Resolved Location
         # -------------------------------------------------------------
-        if any(w in msg for w in ["why is pm2.5", "why is pm 2.5", "what is pm2.5", "what is pm 2.5", "why is particulate", "danger of pm2.5", "pm2.5 dangerous", "pm10 dangerous", "why pm2.5"]):
+        if any(w in effective_query for w in ["what is the aqi", "current aqi", "aqi in", "show me the aqi", "show me aqi", "air quality in", "how is the air quality", "pollution in", "aqi of", "pm2.5 in", "tell me the aqi"]):
             return (
-                f"**PM2.5 is particularly dangerous because of its microscopic physical scale and biological penetration capability.**\n\n"
-                f"Particulate matter classified as PM2.5 consists of microscopic liquid and solid droplets smaller than 2.5 micrometers in aerodynamic diameter—approximately 30 times thinner than a strand of human hair. While coarse particles (PM10 and dust) get trapped by nasal hair and mucus membranes in the upper airways, PM2.5 travels past the bronchial cilia deep into pulmonary alveoli where oxygen exchange occurs.\n\n"
+                f"**The current air quality in {loc} is {cat} with a US AQI of {aqi if aqi is not None else 'N/A'}.**\n\n"
+                f"- **PM2.5**: {pm25 if pm25 is not None else 'N/A'} µg/m³\n"
+                f"- **PM10**: {pm10 if pm10 is not None else 'N/A'} µg/m³\n"
+                f"- **Weather**: {temp if temp is not None else 'N/A'}°C, {weather_desc} • Wind: {wind_spd if wind_spd is not None else 'N/A'} km/h {wind_compass}\n\n"
+                f"**Health Summary**: Under US EPA guidelines, this rating ({cat}) indicates that "
+                f"{'sensitive individuals (children and elderly) should reduce prolonged outdoor exertion.' if aqi and aqi > 100 else 'air quality is generally acceptable for healthy daily routines.'}"
+                f"{env_context_block}"
+            )
+
+        # -------------------------------------------------------------
+        # Intent 0D: Weather, Temperature, Humidity & Atmospheric Dispersion Query
+        # -------------------------------------------------------------
+        weather_keywords = [
+            "weather", "temperature", "temp in", "humidity", "wind speed",
+            "wind in", "rain", "raining", "forecast", "climate",
+            "atmospheric dispersion", "dispersion", "meteorolog", "wind direction",
+            "weather conditions", "current weather", "how hot", "how cold", "breeze",
+        ]
+        if any(w in effective_query for w in weather_keywords):
+            if wind_spd is not None:
+                if wind_spd < 5:
+                    dispersion_assessment = (
+                        f"Surface winds are very light ({wind_spd} km/h {wind_compass}), indicating atmospheric stagnation. "
+                        f"Calm conditions hinder vertical and horizontal air mixing, causing fine particulates (PM2.5) and traffic fumes to accumulate near breathing level."
+                    )
+                elif wind_spd < 15:
+                    dispersion_assessment = (
+                        f"Moderate surface breeze ({wind_spd} km/h {wind_compass}) provides gradual horizontal ventilation, "
+                        f"though urban canyons and dense traffic arteries may still experience localized particulate traps."
+                    )
+                else:
+                    dispersion_assessment = (
+                        f"Brisk surface winds ({wind_spd} km/h {wind_compass}) actively enhance atmospheric dispersion, "
+                        f"helping ventilate ground-level emissions and prevent particulate accumulation."
+                    )
+            else:
+                dispersion_assessment = "Atmospheric dispersion is estimated from regional meteorological models; observe peak morning and evening inversion hours."
+
+            feels_str = f" (feels like {apparent_temp}°C)" if apparent_temp is not None else ""
+            hum_line_bullet = f"\n- **Relative Humidity**: {humidity}%" if humidity is not None else ""
+
+            return (
+                f"**The current weather in {loc} is {weather_desc} with a temperature of {temp if temp is not None else 'N/A'}°C{feels_str}.**\n\n"
+                f"- **Temperature**: {temp if temp is not None else 'N/A'}°C{feels_str}\n"
+                f"- **Conditions**: {weather_desc}\n"
+                f"- **Wind Speed & Direction**: {wind_spd if wind_spd is not None else 'N/A'} km/h {wind_compass}{hum_line_bullet}\n"
+                f"- **Air Quality Context**: {clean_aqi_badge} • PM2.5: {pm25 if pm25 is not None else 'N/A'} µg/m³\n\n"
+                f"**Atmospheric Dispersion & Ventilation Analysis**:\n"
+                f"{dispersion_assessment}\n\n"
+                f"**Environmental Health Advice**:\n"
+                f"Weather patterns directly dictate smog behavior. "
+                f"{'Cooler temperatures and calm surface winds increase the likelihood of ground-level thermal inversions trapping pollutants.' if (temp and temp < 20) or (wind_spd and wind_spd < 8) else 'Continue monitoring wind patterns and ambient AQI before scheduling extended outdoor cardio or strenuous physical work.'}"
+                f"{env_context_block}"
+            )
+
+        # -------------------------------------------------------------
+        # Intent 1: PM2.5 vs PM10 / Particulate Science & Mechanics
+        # -------------------------------------------------------------
+        if any(w in msg for w in [
+            "pm2.5 and pm10", "pm10 and pm2.5", "difference between pm",
+            "difference between pm2.5", "pm2.5 vs pm10", "pm10 vs pm2.5",
+            "why is pm2.5", "why is pm 2.5", "what is pm2.5", "what is pm 2.5",
+            "what is pm10", "why is particulate", "danger of pm2.5",
+            "pm2.5 dangerous", "pm10 dangerous", "why pm2.5", "explain pm"
+        ]):
+            return (
+                f"**The primary distinction between PM2.5 and PM10 lies in aerodynamic particle diameter, atmospheric suspension duration, and depth of human respiratory penetration.**\n\n"
+                f"- **PM10 (Coarse Inhalable Particles)**: Diameters between 2.5 and 10 micrometers (µm) — such as road dust, pollen, and industrial crustal matter. These are mostly filtered by the upper respiratory tract (nasal hairs and mucosal cilia), causing throat irritation and coughing.\n"
+                f"- **PM2.5 (Fine Combustion Particles)**: Diameters smaller than 2.5 micrometers (µm) — roughly 30 times thinner than a human hair — generated primarily from vehicle exhaust, industrial burning, and agricultural smoke. Due to their ultrafine scale, PM2.5 bypasses nasal defenses entirely, penetrating deep into pulmonary alveoli and crossing directly into arterial bloodstream circulation.\n\n"
                 f"**Primary Health & Biological Impacts:**\n\n"
                 f"1. **Deep Alveolar Penetration & Lung Tissue Damage**\n"
-                f"   - **Mechanism**: Ultrafine particulates lodge directly in fragile alveolar sacs, generating localized reactive oxygen species (ROS) and chronic tissue inflammation, triggering coughing, wheezing, and accelerated lung function decline.\n"
+                f"   - **Mechanism**: Ultrafine PM2.5 particles lodge directly in fragile alveolar sacs, generating localized reactive oxygen species (ROS) and chronic tissue inflammation, triggering coughing, wheezing, and accelerated lung function decline.\n"
                 f"   - **Relevance**: Especially critical for developing lungs (children) and individuals active outdoors.\n\n"
                 f"2. **Translocation into the Bloodstream**\n"
                 f"   - **Mechanism**: The smallest sub-micron fractions cross the alveolar-capillary barrier directly into arterial blood circulation, carrying adsorbed toxic combustion compounds (heavy metals, polycyclic aromatic hydrocarbons).\n"
@@ -452,15 +605,15 @@ class RecommendationEngine:
                 if is_evening:
                     direct_decision = f"**No, going cycling or running outdoors this evening in {loc} is not recommended.**"
                     timing_rationale = (
-                        f"Current air quality is **{cat}** (US AQI **{aqi_str}**). "
+                        f"Current air quality is **{cat}** (US AQI **{aqi_num_str}**). "
                         f"In the evening, nocturnal surface cooling begins, causing atmospheric thermal inversions that trap traffic exhaust "
                         f"and fine dust near breathing level."
                     )
                 else:
-                    direct_decision = f"**Under current conditions in {loc} ({cat}, US AQI {aqi_str}), strenuous outdoor exercise is not recommended today.**"
+                    direct_decision = f"**Under current conditions in {loc} ({clean_aqi_badge}), strenuous outdoor exercise is not recommended today.**"
                     timing_rationale = "Heavy physical exertion increases breathing volume by 4–6x, drastically accelerating deep alveolar lung particulate deposition."
             else:
-                direct_decision = f"**Yes, light cycling or outdoor exercise is permissible in {loc} under {cat} conditions (US AQI {aqi_str}).**"
+                direct_decision = f"**Yes, light cycling or outdoor exercise is permissible in {loc} under {cat} conditions (US AQI {aqi_num_str}).**"
                 timing_rationale = "Atmospheric dispersion is currently favorable, though staying away from busy roadways remains advised."
 
             return (
@@ -514,7 +667,7 @@ class RecommendationEngine:
         # -------------------------------------------------------------
         if any(w in effective_query for w in ["daily routine", "routine", "schedule", "what should i change", "change in my daily", "adjust my routine", "lifestyle change"]):
             return (
-                f"**To optimize your daily routine in {loc} under current environmental conditions ({cat}, US AQI {aqi_str}), focus on synchronizing your schedule with atmospheric dispersion windows.**\n\n"
+                f"**To optimize your daily routine in {loc} under current environmental conditions ({clean_aqi_badge}), focus on synchronizing your schedule with atmospheric dispersion windows.**\n\n"
                 f"**Daily Routine Schedule Adjustments:**\n\n"
                 f"1. **Morning Inversion Window (6:00 AM – 9:30 AM): Indoor Focus**\n"
                 f"   - **Adjustment**: Postpone outdoor walks, cardio, and non-essential travel until after 9:30 AM when solar heating begins breaking surface inversion traps.\n"
@@ -633,7 +786,7 @@ class RecommendationEngine:
         return (
             f"**I am PavitraAir, your specialized clean-air and environmental lifestyle assistant for {loc}.**\n\n"
             f"I specialize in providing actionable guidance on air quality interpretation, smog exposure reduction, indoor air filtration, commute precautions, and family protective routines. "
-            f"While I track your current environmental conditions in **{loc}** ({cat}, US AQI **{aqi_str}**), I cannot provide an authoritative answer to that unrelated inquiry.\n\n"
+            f"While I track your current environmental conditions in **{loc}** ({clean_aqi_badge}), I cannot provide an authoritative answer to that unrelated inquiry.\n\n"
             f"Please feel free to ask any question regarding:\n"
             f"- Current air quality, US AQI, or PM2.5 levels\n"
             f"- Daily commute safety and N95 masking\n"

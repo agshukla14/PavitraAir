@@ -23,6 +23,10 @@ from .routers import (
     locations_router,
     users_router,
     recommendations_router,
+    planner_router,
+    indoor_router,
+    impact_router,
+    simulator_router,
     activities_router,
     community_router,
 )
@@ -64,13 +68,50 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-# CORS Middleware
-origins = settings.BACKEND_CORS_ORIGINS
+# Security Headers Middleware
+@app.middleware("http")
+async def add_security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    response.headers["X-XSS-Protection"] = "1; mode=block"
+    return response
+
+
+# CORS Middleware (secure origins without insecure wildcard credentials)
+configured_origins = settings.BACKEND_CORS_ORIGINS
+if isinstance(configured_origins, list):
+    origins = [o for o in configured_origins if o != "*"]
+    if not origins:
+        origins = [
+            "http://localhost:5173",
+            "http://127.0.0.1:5173",
+            "http://localhost:3000",
+            "http://127.0.0.1:3000",
+        ]
+elif isinstance(configured_origins, str):
+    origins = [o.strip() for o in configured_origins.split(",") if o.strip() and o.strip() != "*"]
+    if not origins:
+        origins = [
+            "http://localhost:5173",
+            "http://127.0.0.1:5173",
+            "http://localhost:3000",
+            "http://127.0.0.1:3000",
+        ]
+else:
+    origins = [
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+        "http://localhost:3000",
+        "http://127.0.0.1:3000",
+    ]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=origins if isinstance(origins, list) else ["*"],
+    allow_origins=origins,
     allow_credentials=True,
-    allow_methods=["*"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["*"],
 )
 
@@ -99,6 +140,10 @@ app.include_router(weather_router, prefix=api_prefix)
 app.include_router(locations_router, prefix=api_prefix)
 app.include_router(users_router, prefix=api_prefix)
 app.include_router(recommendations_router, prefix=api_prefix)
+app.include_router(planner_router, prefix=api_prefix)
+app.include_router(indoor_router, prefix=api_prefix)
+app.include_router(impact_router, prefix=api_prefix)
+app.include_router(simulator_router, prefix=api_prefix)
 app.include_router(activities_router, prefix=api_prefix)
 app.include_router(community_router, prefix=api_prefix)
 

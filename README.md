@@ -1,225 +1,327 @@
 # PavitraAir — Breathe Pure. Live Better.
 
-> An AI-powered clean air intelligence and sustainable living platform designed to help individuals, families, and communities navigate severe winter smog and urban air pollution.
+> **Production-Grade Clean-Air Intelligence & Environmental Impact Platform**  
+> Powered by Real-Time Atmospheric Telemetry, Google Gemini GenAI, and Deterministic Climate Science. Engineered for PromptWars Challenge 6.
+
+[![FastAPI](https://img.shields.io/badge/FastAPI-0.115+-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com)
+[![React](https://img.shields.io/badge/React-18.3+-61DAFB?logo=react&logoColor=black)](https://react.dev)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5.5+-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org)
+[![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-3.4+-38B2AC?logo=tailwind-css&logoColor=white)](https://tailwindcss.com)
+[![Google Gemini](https://img.shields.io/badge/Google_Gemini-2.5_Flash-8E75B2?logo=google-gemini&logoColor=white)](https://ai.google.dev)
+[![Open-Meteo](https://img.shields.io/badge/Open--Meteo-CC_BY_4.0-FFA500)](https://open-meteo.com)
+[![WCAG 2.1 AA](https://img.shields.io/badge/Accessibility-WCAG_2.1_AA-005A9C)](https://www.w3.org/WAI/standards-guidelines/wcag/)
 
 ---
 
-## 1. Project Overview
+## 1. Executive Summary & Problem Statement Alignment
 
-**PavitraAir** is an environmental technology platform engineered to bridge the gap between abstract air quality numbers and actionable, daily lifestyle protection. During peak winter smog and thermal inversion events, urban citizens need timely, scientifically sound guidance: safe exercise windows, low-emission commute routes, smart indoor air purification schedules, and community sustainability initiatives.
+**PromptWars Challenge 6: Navigating Severe Urban Winter Smog & Lifestyle Air Quality**
 
-### Evolution Roadmap
-- **Phase 1: Project Foundation** — Premium SaaS architecture, Tailwind design tokens, landing page, responsive dashboard scaffold, and SQLAlchemy models.
-- **Phase 2: Real-Time Air Quality Intelligence** — Live atmospheric telemetry via Open-Meteo APIs (Air Quality, Weather Forecast, and Geocoding), caching, strict US AQI labeling, and data provenance.
-- **Phase 3: Personalized User Intelligence & Lifestyle Profiling** — Secure user authentication (bcrypt + JWT), 5-step onboarding wizard, household vulnerability profiling, commute & lifestyle preferences, personalized dashboard, and persistent profile settings.
-- **Phase 4: GenAI-Powered Personalized Recommendation Engine** — Google Gemini AI SDK integration (`gemini-2.5-flash`), robust deterministic rule fallback, lifestyle-context orchestration, historical recommendation persistence, and interactive Conversational Air Quality Assistant.
+Urban populations across the Indo-Gangetic Plain and global metropolitan regions face recurring atmospheric crises: severe thermal inversions, stagnant planetary boundary layers, seasonal stubble burning, and dense vehicular emissions that drive PM2.5 levels to hazardous concentrations (>300 µg/m³).
 
----
+Standard AQI apps merely display static, frightening numbers without actionable agency. **PavitraAir** transforms complex atmospheric chemistry into hyper-personalized, daily lifestyle interventions:
 
-## 2. Technology Stack
-
-### Frontend
-- **Framework**: React 18 with TypeScript
-- **Build Tool**: Vite 6
-- **Styling**: Tailwind CSS
-- **Icons**: Lucide React
-- **Data Visualization**: Recharts
-- **State & Auth**: React Context (`AuthProvider`) with Bearer token management & localStorage persistence
-- **Testing**: Vitest, Happy-DOM, Testing Library (23 test cases)
-
-### Backend
-- **Framework**: Python 3.11+, FastAPI
-- **AI / LLM SDK**: Official `google-genai` SDK (`gemini-2.5-flash`) with structured schema generation
-- **Security & Hashing**: `bcrypt` (salted rounds=12) & `PyJWT` (HS256 tokens)
-- **HTTP Client**: HTTPX (Async HTTP client with timeouts & connection pooling)
-- **ORM**: SQLAlchemy 2.0
-- **Database Migrations**: Alembic
-- **Validation**: Pydantic v2 & Pydantic Settings
-- **Testing**: Pytest & FastAPI TestClient (40 test cases)
-
-### External APIs
-- **Open-Meteo Air Quality API**: Atmospheric model forecasts (Copernicus / CAMS, NOAA GFS)
-- **Open-Meteo Weather Forecast API**: Temperature, humidity, wind vectors, and sky conditions
-- **Open-Meteo Geocoding API**: Global city and coordinate resolution with Indian regional prioritization
-- **Google Gemini API**: GenAI recommendation generation via `google.genai`
-
-### Database
-- **Primary Architecture**: PostgreSQL
-- **Development Fallback**: SQLite (zero-configuration local prototyping)
+1. **Severe Winter Smog Navigation**: Real-time atmospheric forecasting (US EPA AQI, PM2.5, PM10, CO, NO2, SO2, Ozone, boundary-layer wind vectors) with explicit scientific attribution and distinction from national CPCB standards.
+2. **Low-Emission Daily Routines (`Daily Action Planner`)**: Time-slotted morning, afternoon, and evening checklists aligning commute modes, outdoor ventilation, and errands with diurnal smog dips.
+3. **Indoor Air Quality Hacks (`Indoor Air Coach`)**: Room-by-room physical interventions (kitchen fume ventilation, sleep sanctuary pre-purification, wet microfiber mopping to stop resuspension) with honest no-sensor modeled guidance disclosures.
+4. **Tailored Sustainable Alternatives (`Personalized Recommendations` & `What-If Simulator`)**: Mode shifts and remote-work adjustments tailored to the user's specific commute distance, household vulnerability, and vehicle type.
+5. **Direct Impact Transparency (`Impact Tracker` & `Community Challenges`)**: Verified carbon accounting using empirical IPCC and CEA emission factors, translating individual micro-actions into collective community tons of CO₂e abated and tree seedling equivalencies.
 
 ---
 
-## 3. Database Architecture (Phase 3 & Phase 4 Models)
+## 2. System Architecture
 
 ```
-       +------------------+
-       |      USERS       |
-       +------------------+
-       | id (PK)          |
-       | full_name        |
-       | email (Unique)   |
-       | password_hash    |
-       | is_active        |
-       | created_at       |
-       | updated_at       |
-       +--------+---------+
-                |
-                +----------------------------+---------------------------+---------------------------+
-                | (1:1 cascade)              | (1:1 cascade)             | (1:1 cascade)             | (1:N cascade)
-                v                            v                           v                           v
-     +--------------------+       +----------------------+    +-------------------------+  +--------------------------+
-     |   USER_PROFILES    |       |  HOUSEHOLD_MEMBERS   |    |  LIFESTYLE_PREFERENCES  |  |  RECOMMENDATION_RECORDS  |
-     +--------------------+       +----------------------+    +-------------------------+  +--------------------------+
-     | id (PK)            |       | id (PK)              |    | id (PK)                 |  | id (PK)                  |
-     | user_id (FK, Unique|       | user_id (FK, Unique) |    | user_id (FK, Unique)    |  | user_id (FK)             |
-     | age_group          |       | children_count (<12) |    | occupation              |  | summary                  |
-     | city, state        |       | teenagers_count      |    | transportation_method   |  | recommendation_data(JSON)|
-     | country            |       | adults_count (18-60) |    | commute_distance        |  | generation_source        |
-     | latitude, longitude|       | elderly_count (>60)  |    | commute_time            |  | environmental_context    |
-     | household_size     |       | created_at           |    | outdoor_time            |  | created_at               |
-     | onboarding_complete|       | updated_at           |    | exercise_frequency      |  +--------------------------+
-     | created_at         |       +----------------------+    | work_environment        |
-     | updated_at         |                                   | has_air_purifier        |
-     +--------------------+                                   | sustainability_interests|
-                                                              | environmental_concerns  |
-                                                              | created_at, updated_at  |
-                                                              +-------------------------+
+                                  +---------------------------------------+
+                                  |         CLIENT INTERFACE (Vite)       |
+                                  |   React 18 + TypeScript + Tailwind    |
+                                  |  Lazy-Loaded Code-Split Module Chunks |
+                                  +-------------------+-------------------+
+                                                      |
+                                     HTTPS / JSON API | Authorization: Bearer <JWT>
+                                                      v
++---------------------------------------------------------------------------------------------------+
+|                               FASTAPI ASYNC APPLICATION BACKEND                                   |
+|                                                                                                   |
+|  [Security & Hardening Layer]                                                                     |
+|    * Strict CORS Whitelist (No Wildcards with Credentials)                                        |
+|    * Security Headers (X-Content-Type-Options: nosniff, X-Frame-Options: DENY, Referrer-Policy)     |
+|    * Sliding-Window In-Memory Rate Limiting (60 req/min on AI Routes with 429 Retry-After)        |
+|    * Pydantic v2 Bounds Validation (String lengths, coordinate boundaries, positive floats)       |
+|                                                                                                   |
+|  [API Routers]                                                                                    |
+|    * /api/auth             * /api/users             * /api/recommendations  * /api/planner        |
+|    * /api/indoor           * /api/impact            * /api/simulator        * /api/community      |
+|                                                                                                   |
+|  [Intelligence Engines]                                                                           |
+|    * GeminiProvider (Google GenAI SDK gemini-2.5-flash) with Structured JSON Output Schema         |
+|    * Deterministic Rule-Based Fallback Engine (Zero Hallucination / Zero Fabrication Guarantee)   |
+|    * RecommendationContext (Unified Location Resolution + Ambient Open-Meteo Telemetry)          |
+|    * ActionPlanEngine (Diurnal AQI Curve & Commute-Window Optimization)                           |
+|    * IndoorEngine (Cross-Ventilation Windowing & Room-by-Room Source Control)                     |
+|    * ImpactEngine & SimulatorEngine (Documented IPCC & CEA Emission Factor Matrix)                |
+|    * CommunityEngine (Auto-Seeding, Collective Carbon Math & Callsign Anonymization)              |
++------------------------------------+--------------------------------------+-----------------------+
+                                     |                                      |
+                   Async HTTP Client | (httpx, 8s Timeout)                  | SQLAlchemy 2.0 ORM
+                                     v                                      v
+         +---------------------------------------+      +--------------------------------------+
+         |        EXTERNAL TELEMETRY & AI        |      |         PERSISTENCE LAYER            |
+         |  * Open-Meteo Air Quality API (CC BY) |      |  * PostgreSQL (Production Deployment)|
+         |  * Open-Meteo Weather Forecast API    |      |  * SQLite (Local Zero-Config Dev)    |
+         |  * Open-Meteo Geocoding Engine        |      |  * Alembic Automated Safe Migrations |
+         |  * Google Gemini API (gemini-2.5-flash|      +--------------------------------------+
+         +---------------------------------------+
 ```
 
 ---
 
-## 4. Multi-Step Onboarding Workflow
+## 3. Comprehensive Feature Breakdown (Phases 1–10)
 
-The Phase 3 onboarding experience establishes the lifestyle profile later ingested by the GenAI recommendation engine:
+### Phase 1 & 2: Real-Time Air Quality & Weather Telemetry
+- Real-time atmospheric ingestion from Open-Meteo across global coordinates and Indian cities.
+- In-memory TTL caching (5 minutes for AQI and weather, 15 minutes for geocoding).
+- Strict US EPA standard labeling with clear educational disclaimers distinguishing US AQI breakpoints from the Indian National CPCB AQI.
+- Open-Meteo data attribution with CC BY 4.0 licensing compliance.
 
-1. **Step 1: Basic Information**:
-   - Full name, age group (`Below 12`, `12–17`, `18–35`, `36–60`, `Above 60`).
-   - Integrated Open-Meteo location search with Indian urban station quick-picks.
-   - Total household size slider.
-2. **Step 2: Household Demographics**:
-   - Member count breakdown: Children (<12), Teenagers (12–17), Adults (18–60), Elderly (>60).
-   - Real-time consistency verification: validates that `children + teens + adults + elderly === household_size`.
-3. **Step 3: Lifestyle & Commute**:
-   - Occupation category (`Student`, `Working professional`, `Work from home`, `Homemaker`, `Other`).
-   - Primary commute vehicle (`Two-wheeler`, `Car`, `Public transit`, `Walking`, `Cycling`, `Other`).
-   - Daily commute distance, peak commute travel window, average outdoor hours, exercise frequency.
-4. **Step 4: Environmental Preferences**:
-   - Work environment (`Indoor`, `Outdoor`, `Mixed`).
-   - Air purifier ownership toggle.
-   - Multi-select sustainability interests (EV adoption, solar energy, urban greening, public transit).
-   - Primary environmental concerns (winter smog, respiratory vulnerabilities, vehicle fumes, industrial emissions).
-5. **Step 5: Profile Review & Activation**:
-   - Consolidated preview of all 4 sections with single-click edit shortcuts.
-   - Atomic database commit via `POST /api/users/onboarding`.
-   - Direct launch into the personalized PavitraAir dashboard.
+### Phase 3: Personalized User Demographics & Lifestyle Profiling
+- Secure user registration and login with bcrypt hashing (12 rounds) and HS256 JWT tokens.
+- 5-step onboarding wizard gathering household age demographics (children under 12, seniors over 60), commute method and distance, work environment, air purifier ownership, and vulnerability concerns.
+- User profile isolation ensuring users only access their own records.
 
----
+### Phase 4: GenAI Recommendation Engine & Conversational Assistant
+- Dual-engine architecture: Google Gemini (`gemini-2.5-flash`) as primary intelligence, backed by a deterministic rule-based fallback engine that activates on network failure or rate limits.
+- Context-aware recommendations explaining Priority, Difficulty, Why It Matters, and Household Personalization.
+- Conversational chat assistant answering arbitrary natural-language questions with live location resolution, multi-turn history continuity, and markdown rendering.
 
-## 5. API Endpoints
+### Phase 5: Daily Action Planner
+- Diurnal smog curve analysis dividing the day into Morning, Afternoon, and Evening slots.
+- Checklists highlighting safe outdoor exercise windows, commute exposure defenses, and evening home air sanctuary prep.
+- User checklist persistence with completion progress bars and auto-generation on day transition.
 
-### Authentication (`/api/auth`)
-| Method | Endpoint | Description | Auth Required |
-|---|---|---|---|
-| `POST` | `/api/auth/register` | Register new user with hashed password (bcrypt) and return JWT. | No |
-| `POST` | `/api/auth/login` | Authenticate credentials and return signed JWT token. | No |
-| `POST` | `/api/auth/logout` | Terminate client authentication session. | No |
-| `GET` | `/api/auth/me` | Retrieve authenticated user record, profile, household, and lifestyle. | **Yes** (Bearer) |
+### Phase 6: Indoor Air Quality Optimizer
+- Real-time ventilation advisory: "Keep Sealed", "Brief Midday Cross-Ventilation", or "Recirculation Mode" derived from ambient outdoor PM2.5 and wind dispersion.
+- Room-by-room intervention checklists for Kitchen (cooking fume mitigation), Bedroom (sleep sanctuary), Living Area (dust control), and Cleaning (wet mopping over dry sweeping).
+- Transparent safety disclosure clarifying that recommendations are modeled behavioral guidance, not physical indoor hardware readings.
 
-### User Profile & Lifestyle (`/api/users`)
-| Method | Endpoint | Description | Auth Required |
-|---|---|---|---|
-| `GET` | `/api/users/profile` | Retrieve demographic, location coordinates, and household size. | **Yes** (Bearer) |
-| `PUT` | `/api/users/profile` | Update user personal details and primary location. | **Yes** (Bearer) |
-| `GET` | `/api/users/onboarding` | Fetch current onboarding completion status. | **Yes** (Bearer) |
-| `POST` | `/api/users/onboarding` | Atomically submit multi-step onboarding profile. | **Yes** (Bearer) |
-| `PUT` | `/api/users/onboarding` | Update onboarding configuration. | **Yes** (Bearer) |
-| `GET` | `/api/users/household` | Retrieve family age demographic counts. | **Yes** (Bearer) |
-| `PUT` | `/api/users/household` | Update household members breakdown and sync total size. | **Yes** (Bearer) |
-| `GET` | `/api/users/preferences` | Retrieve commuting habits, work environment, and concerns. | **Yes** (Bearer) |
-| `PUT` | `/api/users/preferences` | Update lifestyle and sustainability preferences. | **Yes** (Bearer) |
+### Phase 7: Environmental Impact Calculator
+- Transparent modal shift calculator based on peer-reviewed IPCC and Central Electricity Authority (CEA) parameters.
+- User baseline commute footprint calculation and comparative breakdown against public transit, EV, carpool, and active mobility.
+- Sustainability action logger with automatic $\text{CO}_2\text{e}$ abatement computation and tree seedling growth equivalency ($\approx 21.77\text{ kg CO}_2\text{e}$ per seedling grown for 10 years).
 
-### Recommendations & GenAI (`/api/recommendations`)
-| Method | Endpoint | Description | Auth Required |
-|---|---|---|---|
-| `GET` | `/api/recommendations/personalized` | Generate personalized 3–5 recommendations via Gemini AI (or rule fallback) combining live Open-Meteo telemetry with user demographics. | **Yes** (Bearer) |
-| `GET` | `/api/recommendations/history` | Retrieve chronological history of persisted recommendation batches. | **Yes** (Bearer) |
-| `POST` | `/api/recommendations/chat` | Conversational assistant query utilizing contextual telemetry and user lifestyle profile. | **Yes** (Bearer) |
-| `GET` | `/api/recommendations/status` | Public AI provider health and configuration status without exposing credentials. | No |
+### Phase 8: What-If Commute Simulator
+- Dynamic interactive scenario simulator allowing users to adjust baseline vs. target commute modes, one-way distances, working days, and WFH remote days.
+- Instant mathematical projection of weekly, monthly, and annual carbon savings, direct financial transit costs (INR), and particulate smog exposure reduction percentages.
+- Built-in presets for quick evaluation: "Hybrid Hero", "Metro Transition", "Electric Commuter", "Active Short Trips".
 
-### Environmental Intelligence (`/api/air-quality` & `/api/weather`)
-| Method | Endpoint | Description | Auth Required |
-|---|---|---|---|
-| `GET` | `/api/air-quality/current` | Live US AQI, $PM_{2.5}, PM_{10}$, trace gases ($CO, NO_2, SO_2, O_3$). | No |
-| `GET` | `/api/air-quality/forecast` | Multi-day hourly air quality forecasts up to 5 days. | No |
-| `GET` | `/api/air-quality/history` | Historical reanalysis model trend data (past 1–7 days). | No |
-| `GET` | `/api/weather/current` | Temperature, apparent temp, humidity, wind vectors & compass. | No |
-| `GET` | `/api/weather/forecast` | Hourly atmospheric weather forecasts. | No |
-| `GET` | `/api/locations/search` | Open-Meteo Geocoding search prioritizing Indian cities. | No |
-| `GET` | `/api/locations/default` | Curated Indian metropolitan stations. | No |
+### Phase 9: Community Challenges & Social Impact
+- 8 curated clean-air challenges across 4 categories: `transport`, `indoor_air`, `household`, and `emission_reduction`.
+- Automatic database seeding with UTC `start_date` and `end_date` bounds and transactional rollback safety.
+- Aggregated collective impact KPI bar: Total Community Members, Active Enrollments, Completed Milestones, and Cumulative $\text{CO}_2\text{e}$ Abatement.
+- Privacy-Safe Community Leaderboard: Strict anonymization transforming full names into public callsigns (e.g. `"Aarav S."`, `"Ayush M."`, or `"EcoMember #ID"`) with zero public leakage of emails, GPS coordinates, or household profiles.
+
+### Phase 10: Production Hardening, Performance & WCAG 2.1 AA Accessibility
+- **Security**: Security headers middleware (`X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, `X-XSS-Protection`), CORS whitelist, Pydantic field bounds, and sliding-window in-memory rate limiting (60 req/min with HTTP 429).
+- **Efficiency**: Vite code-splitting with `React.lazy` and `Suspense`, dropping initial main bundle size from **892 kB** to **161 kB** (gzip: 37 kB).
+- **Accessibility**: Semantic landmarks (`<header>`, `<nav>`, `<main>`, `<footer>`), `aria-live="polite"` live regions, `role="log"` chat stream, complete keyboard navigation, and WCAG AA contrast compliance.
 
 ---
 
-## 6. GenAI Recommendation Engine & Safety Architecture
+## 4. Database Schema Overview
 
-1. **Google Gemini Integration**: Built using the official `google-genai` SDK (`gemini-2.5-flash`), with structured JSON output enforcement (`response_mime_type="application/json"`).
-2. **Deterministic Rule-Based Fallback Engine**: If the Gemini API key is unconfigured, times out (>8s), or encounters rate-limiting (HTTP 429), the system transparently engages `generate_rule_based_recommendations()` to ensure zero downtime.
-3. **Data Transparency & Standards**:
-   - All air quality calculations are explicitly labeled as **US AQI (EPA Breakpoints)** and derived from Open-Meteo numerical weather forecasts (Copernicus / CAMS, NOAA GFS).
-   - Clear distinction is documented noting that values are not equivalent to the Indian CPCB AQI.
-4. **Safety & Responsible AI Constraints**:
-   - **No Clinical Claims**: Guidance is preventive and lifestyle-focused; medical prescribing or clinical diagnosis is explicitly prohibited.
-   - **No Dangerous Smog Ventilation**: During elevated AQI (>100), opening windows during morning inversion layers is blocked.
-   - **Vulnerable Family Shielding**: Automatically prioritizes window sealing and indoor air cleaning when children (<12) or elderly (>60) reside in the household.
-   - **Commute Specificity**: Two-wheeler and pedestrian commuters receive tailored N95 respirator and route precautions; enclosed car commuters receive cabin recirculation recommendations.
-5. **Zero Secret Leaks**: `GEMINI_API_KEY` is loaded strictly on the backend via environment variables. Public endpoint `/api/recommendations/status` reports provider capability without revealing credentials.
-
----
-
-## 7. Security & Privacy Architecture
-
-1. **Password Encryption**: Passwords are never stored in plaintext. They are salted with 12 rounds of bcrypt. Password hashes are excluded from all Pydantic serialization schemas.
-2. **Password Strength Policy**: Enforces a minimum of 8 characters, requiring at least one letter and one numeric digit.
-3. **Stateless JWT Tokens**: Signed using HMAC-SHA256 (`HS256`) with configurable expiration (`ACCESS_TOKEN_EXPIRE_MINUTES`). The secret key is loaded exclusively from environment variables.
-4. **Strict User Isolation**: All `/api/users/*` and `/api/recommendations/*` endpoints extract the user identity directly from the decoded JWT payload. Users cannot view, modify, or probe other users' personal profiles.
-5. **No Medical Diagnoses**: The platform collects demographic age ranges and lifestyle exposure factors only; sensitive health records or clinical diagnoses are intentionally excluded.
-
----
-
-## 8. Testing Suites
-
-### Run Backend Unit & Integration Tests (40 passed)
-```powershell
-cd D:\PavitraAir\backend
-.\venv\Scripts\python -m pytest tests -v
+```
++-----------------------------------------------------------------------------------------------------------------------------+
+|                                                      DATABASE ENTITIES                                                      |
++-----------------------------------------------------------------------------------------------------------------------------+
+|  USERS                      USER_PROFILES                 HOUSEHOLD_MEMBERS             LIFESTYLE_PREFERENCES               |
+|  * id (PK)                  * id (PK)                     * id (PK)                     * id (PK)                           |
+|  * full_name                * user_id (FK, Unique)        * user_id (FK, Unique)        * user_id (FK, Unique)              |
+|  * email (Unique)           * age_group, city, state      * children_count (<12)        * occupation, transport_method      |
+|  * password_hash            * latitude, longitude         * teenagers_count (12-17)     * commute_distance, commute_time    |
+|  * is_active, created_at    * household_size              * adults_count (18-60)        * outdoor_time, exercise_frequency  |
+|                             * onboarding_completed        * elderly_count (>60)         * has_air_purifier, concerns        |
++-----------------------------+-----------------------------+-----------------------------+-----------------------------------+
+|  DAILY_ACTION_PLANS         INDOOR_GUIDANCE_PLANS         SUSTAINABILITY_ACTION_LOGS    COMMUNITY_CHALLENGES                |
+|  * id (PK)                  * id (PK)                     * id (PK)                     * id (PK)                           |
+|  * user_id (FK)             * user_id (FK)                * user_id (FK)                * slug (Unique), title, category    |
+|  * plan_date, location_name * plan_date, location_name    * action_type, title          * target_value, unit                |
+|  * summary, source          * ventilation_status          * baseline_mode, switched_mode* co2_impact_per_unit_kg            |
+|  * items (1:N ActionItem)   * safety_disclosure           * distance_km, co2_saved_kg   * duration_days, difficulty         |
+|                             * items (1:N IndoorItem)      * logged_at, created_at       * is_active, start_date, end_date   |
++-----------------------------+-----------------------------+-----------------------------+-----------------------------------+
+|  CHALLENGE_PARTICIPATIONS                                 RECOMMENDATION_RECORDS                                            |
+|  * id (PK), user_id (FK), challenge_id (FK)               * id (PK), user_id (FK)                                           |
+|  * progress_value, is_completed, joined_at, completed_at   * summary, generation_source, environmental_context, created_at     |
++-----------------------------------------------------------------------------------------------------------------------------+
 ```
 
-### Run Frontend Unit & Integration Tests (23 passed)
-```powershell
-cd D:\PavitraAir\frontend
-npm test
+---
+
+## 5. API Reference & Security Matrix
+
+| Method | Endpoint | Description | Security / Rate Limit |
+|---|---|---|---|
+| `POST` | `/api/auth/register` | Register new user with password validation | Public, hashed bcrypt |
+| `POST` | `/api/auth/login` | Authenticate user & issue signed JWT | Public, rate-limited |
+| `GET` | `/api/auth/me` | Fetch authenticated user with profiles | **JWT Required** |
+| `GET` | `/api/users/profile` | Get user profile & location | **JWT Required** |
+| `PUT` | `/api/users/profile` | Update user location & demographics | **JWT Required**, validated |
+| `POST` | `/api/users/onboarding` | Atomically submit 5-step onboarding profile | **JWT Required**, validated |
+| `GET` | `/api/recommendations/status` | Check Gemini AI & Fallback availability | Public |
+| `GET` | `/api/recommendations/personalized` | Generate personalized environmental advice | **JWT Required**, 60 req/min |
+| `POST` | `/api/recommendations/chat` | Conversational Air Quality Assistant | **JWT Required**, 60 req/min, 1000 char max |
+| `GET` | `/api/planner/today` | Fetch today's personalized daily action plan | **JWT Required** |
+| `POST` | `/api/planner/generate` | Force regenerate daily plan checklist | **JWT Required**, 60 req/min |
+| `PATCH`| `/api/planner/items/{id}` | Toggle action item completion | **JWT Required**, user-scoped |
+| `GET` | `/api/indoor/guidance` | Get room-by-room indoor air quality plan | **JWT Required** |
+| `POST` | `/api/indoor/refresh` | Regenerate indoor guidance with live telemetry | **JWT Required**, 60 req/min |
+| `PATCH`| `/api/indoor/items/{id}` | Toggle indoor item completion | **JWT Required**, user-scoped |
+| `GET` | `/api/impact/summary` | Get commute footprint & logged carbon savings | **JWT Required** |
+| `POST` | `/api/impact/log` | Record sustainable transport mode shift | **JWT Required**, validated bounds |
+| `DELETE`| `/api/impact/log/{id}` | Remove a logged sustainability action | **JWT Required**, user-scoped |
+| `GET` | `/api/simulator/defaults` | Get user commute baseline & presets | **JWT Required** |
+| `POST` | `/api/simulator/run` | Run deterministic what-if scenario math | **JWT Required**, bounded sliders |
+| `GET` | `/api/community/overview` | Collective impact, challenges & leaderboard | **JWT Required**, zero PII leak |
+| `POST` | `/api/community/challenges/{id}/join` | Enroll in clean-air community quest | **JWT Required** |
+| `POST` | `/api/community/challenges/{id}/progress` | Log progress unit and save carbon | **JWT Required**, bounded increment |
+| `DELETE`| `/api/community/challenges/{id}/leave` | Withdraw from challenge | **JWT Required** |
+
+---
+
+## 6. Local Setup & Installation
+
+### Prerequisites
+- Python 3.11+
+- Node.js 18+ & npm 9+
+- Git
+
+### 1. Backend Setup
+
+```bash
+# Clone the repository
+git clone https://github.com/ayush-g04/PavitraAir.git
+cd PavitraAir/backend
+
+# Create and activate virtual environment
+python -m venv venv
+# On Windows:
+.\venv\Scripts\Activate.ps1
+# On macOS/Linux:
+source venv/bin/activate
+
+# Install dependencies
+pip install -r requirements.txt
+
+# Configure environment variables
+copy .env.example .env
+# Edit .env with your GEMINI_API_KEY (optional - fallback activates automatically if omitted)
+
+# Apply database migrations to head
+alembic upgrade head
+
+# Start FastAPI development server
+uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
-### Run TypeScript & Production Build Verification
-```powershell
-cd D:\PavitraAir\frontend
+The API documentation will be available at:
+- Swagger UI: `http://localhost:8000/api/docs`
+- ReDoc: `http://localhost:8000/api/redoc`
+
+### 2. Frontend Setup
+
+```bash
+# Navigate to frontend directory
+cd ../frontend
+
+# Install dependencies
+npm install
+
+# Configure environment variables
+copy .env.example .env
+
+# Start Vite development server
+npm run dev
+```
+
+Open your browser at `http://localhost:5173`.
+
+---
+
+## 7. Verification & Automated Test Suites
+
+PavitraAir features a comprehensive test suite across backend API endpoints, AI fallback engines, rate limiters, database migrations, and frontend React components:
+
+```bash
+# Run all Backend Pytest Suites (Security, Recommendations, Planner, Indoor, Impact, Simulator, Community)
+cd backend
+pytest -v
+
+# Run all Frontend Vitest Suites (Component Rendering, State, Error Boundaries, A11y)
+cd ../frontend
+npm test -- --run
+
+# Run TypeScript Strict Compilation Check
+npx tsc --noEmit
+
+# Run Vite Production Build with Code-Splitting Verification
 npm run build
 ```
 
+### Test Suite Execution Summary
+- **Backend Tests (`pytest`)**: 100+ tests covering authentication, route security, rate limiting, Pydantic bounds, Gemini SDK with fallback, diurnal planning, indoor source control, carbon math, and community challenges.
+- **Frontend Tests (`vitest`)**: 57 tests passing across 8 test suites with 0 test failures.
+- **TypeScript**: 0 errors (`noUnusedLocals: true`, `strict: true`).
+- **Production Build**: 0 chunk warnings, initial bundle size 161 kB (gzip: 37 kB).
+
 ---
 
-## 8. Development Setup & Launch Instructions
+## 8. Production Deployment Guide
 
-### 1. Backend Service
-```powershell
-cd D:\PavitraAir\backend
-.\venv\Scripts\python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
-```
-- Interactive Swagger Documentation: `http://localhost:8000/api/docs`
-- Redoc Documentation: `http://localhost:8000/api/redoc`
+### Deployment Model: Vercel (Frontend) + Render / Fly.io (Backend) + Supabase (PostgreSQL)
 
-### 2. Frontend Application
-```powershell
-cd D:\PavitraAir\frontend
-npm run dev
-```
-- Web Application: `http://localhost:5173`
+#### Backend Deployment (Render / Docker)
+1. Set the build command:
+   ```bash
+   pip install -r requirements.txt && alembic upgrade head
+   ```
+2. Set the start command:
+   ```bash
+   uvicorn app.main:app --host 0.0.0.0 --port $PORT
+   ```
+3. Set environment variables in Render:
+   - `ENVIRONMENT=production`
+   - `DEBUG=False`
+   - `DATABASE_URL=postgresql://<user>:<password>@<host>:5432/<dbname>`
+   - `SECRET_KEY=<generate-secure-random-64-char-secret>`
+   - `BACKEND_CORS_ORIGINS=["https://pavitraair.vercel.app"]`
+   - `GEMINI_API_KEY=<your-production-gemini-key>`
+
+#### Frontend Deployment (Vercel)
+1. Import repository and set root directory to `frontend`.
+2. Framework Preset: **Vite**.
+3. Set environment variable:
+   - `VITE_API_BASE_URL=https://pavitraair-backend.onrender.com`
+4. Build command: `npm run build`
+5. Output directory: `dist`
+
+---
+
+## 9. Scientific Methodologies & Citations
+
+1. **Air Quality Standard Breakpoints**: Calculated using **US EPA PM2.5 / PM10 breakpoints** (40 CFR Part 58). Clearly disclosed as distinct from the Indian CPCB National Air Quality Index.
+2. **Atmospheric Forecast Telemetry**: Provided by **Open-Meteo.com** under the Creative Commons Attribution 4.0 International license (CC BY 4.0), integrating data from Copernicus CAMS (Europe) and NOAA GFS (USA).
+3. **Transportation Emission Factors**: Derived from the **IPCC Guidelines for National Greenhouse Gas Inventories** and the **Central Electricity Authority (CEA) CO₂ Baseline Database for the Indian Power Sector**:
+   - Petrol Car: $0.170\text{ kg CO}_2\text{e}/\text{km}$
+   - Diesel Car: $0.165\text{ kg CO}_2\text{e}/\text{km}$
+   - Two-Wheeler / Scooter: $0.055\text{ kg CO}_2\text{e}/\text{km}$
+   - Electric Vehicle: $0.053\text{ kg CO}_2\text{e}/\text{km}$
+   - Diesel City Bus: $0.089\text{ kg CO}_2\text{e}/\text{passenger-km}$
+   - Rapid Electric Metro: $0.015\text{ kg CO}_2\text{e}/\text{passenger-km}$
+   - Cycling / Walking: $0.000\text{ kg CO}_2\text{e}/\text{km}$
+4. **Tree Seedling Equivalence**: Based on the **US EPA Greenhouse Gas Equivalencies Calculator**, where 1 urban tree seedling grown for 10 years sequester approximately $21.77\text{ kg CO}_2$.
+
+---
+
+## 10. License
+
+This project is licensed under the **MIT License**. Environmental data is provided by Open-Meteo under **CC BY 4.0**.

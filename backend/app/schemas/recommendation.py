@@ -118,6 +118,8 @@ class ChatResponse(BaseModel):
     generation_source: str  # 'gemini' or 'rule_based_fallback'
     context_used: Dict[str, Any]
     timestamp: str
+    resolved_location: Optional[str] = None
+    resolution_mode: Optional[str] = None
 
 
 class RecommendationProviderStatus(BaseModel):

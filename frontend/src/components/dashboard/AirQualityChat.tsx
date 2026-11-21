@@ -14,6 +14,7 @@ import {
 import { api } from '../../services/api';
 import { LocationItem, AirQualityData, WeatherData, ChatMessage } from '../../types';
 import { useAuth } from '../../context/AuthContext';
+import { MarkdownRenderer } from '../common/MarkdownRenderer';
 
 interface AirQualityChatProps {
   location: LocationItem;
@@ -101,6 +102,8 @@ export const AirQualityChat: React.FC<AirQualityChatProps> = ({
           role: 'assistant',
           content: res.data.reply,
           timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          source: res.data.generation_source || res.data.source || 'gemini',
+          resolved_location: res.data.resolved_location,
         };
         setMessages((prev) => [...prev, assistantMsg]);
       } else {
@@ -135,85 +138,6 @@ export const AirQualityChat: React.FC<AirQualityChatProps> = ({
       },
     ]);
     setError(null);
-  };
-
-  // Helper to format assistant response markdown paragraphs & bullet points
-  const renderMessageContent = (content: string) => {
-    const lines = content.split('\n');
-    return (
-      <div className="space-y-2 text-xs sm:text-sm leading-relaxed">
-        {lines.map((line, idx) => {
-          const trimmed = line.trim();
-          if (!trimmed) return <div key={idx} className="h-1" />;
-
-          // Divider
-          if (trimmed === '---') {
-            return <hr key={idx} className="my-2.5 border-slate-200/80" />;
-          }
-
-          // Sub-bullet point (e.g. "   - ")
-          if (line.startsWith('   - ') || line.startsWith('  - ')) {
-            const bulletText = trimmed.substring(2);
-            return (
-              <div key={idx} className="flex items-start gap-2 pl-4 text-slate-700">
-                <span className="w-1.5 h-1.5 rounded-full bg-slate-400 mt-2 shrink-0" />
-                <span>{renderFormattedText(bulletText)}</span>
-              </div>
-            );
-          }
-
-          // Main bullet points
-          if (trimmed.startsWith('- ') || trimmed.startsWith('* ')) {
-            const bulletText = trimmed.substring(2);
-            return (
-              <div key={idx} className="flex items-start gap-2 pl-1">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 mt-2 shrink-0" />
-                <span>{renderFormattedText(bulletText)}</span>
-              </div>
-            );
-          }
-
-          // Render numbered points (e.g. "1. ")
-          if (/^\d+\.\s/.test(trimmed)) {
-            const parts = trimmed.split(/^\d+\.\s/);
-            const num = trimmed.match(/^\d+/)?.[0];
-            return (
-              <div key={idx} className="flex items-start gap-2 pl-1 pt-1">
-                <span className="font-bold text-emerald-800 shrink-0 text-xs mt-0.5">
-                  {num}.
-                </span>
-                <span>{renderFormattedText(parts[1] || '')}</span>
-              </div>
-            );
-          }
-
-          return <p key={idx}>{renderFormattedText(trimmed)}</p>;
-        })}
-      </div>
-    );
-  };
-
-  // Basic bold/italic inline parser
-  const renderFormattedText = (text: string) => {
-    // Split by **bold** and *italic*
-    const parts = text.split(/(\*\*.*?\*\*|\*.*?\*)/g);
-    return parts.map((part, i) => {
-      if (part.startsWith('**') && part.endsWith('**')) {
-        return (
-          <strong key={i} className="font-bold text-slate-900">
-            {part.slice(2, -2)}
-          </strong>
-        );
-      }
-      if (part.startsWith('*') && part.endsWith('*')) {
-        return (
-          <em key={i} className="italic text-slate-600">
-            {part.slice(1, -1)}
-          </em>
-        );
-      }
-      return part;
-    });
   };
 
   return (
@@ -297,7 +221,12 @@ export const AirQualityChat: React.FC<AirQualityChatProps> = ({
       </div>
 
       {/* Messages Stream */}
-      <div className="flex-1 p-4 sm:p-6 overflow-y-auto space-y-4 bg-gradient-to-b from-slate-50/20 to-white">
+      <div
+        role="log"
+        aria-live="polite"
+        aria-label="Conversation messages"
+        className="flex-1 p-4 sm:p-6 overflow-y-auto space-y-4 bg-gradient-to-b from-slate-50/20 to-white"
+      >
         {messages.map((msg, index) => {
           const isUser = msg.role === 'user';
           const isWelcome = !isUser && Boolean(msg.id?.startsWith('welcome'));
@@ -333,12 +262,30 @@ export const AirQualityChat: React.FC<AirQualityChatProps> = ({
                 }`}
               >
                 {!isUser && (
-                  <div className="flex items-center justify-between gap-3 mb-2 pb-1.5 border-b border-slate-100">
-                    <span className="text-[11px] font-bold text-emerald-800 flex items-center gap-1">
-                      <Sparkles className="w-3 h-3 text-emerald-600" />
-                      <span>{isWelcome ? 'Assistant Introduction' : 'PavitraAir Environmental Advisor'}</span>
-                    </span>
-                    <span className="text-[10px] text-slate-400 flex items-center gap-1">
+                  <div className="flex items-center justify-between gap-2 mb-2 pb-1.5 border-b border-slate-100 flex-wrap">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="text-[11px] font-bold text-emerald-800 flex items-center gap-1">
+                        <Sparkles className="w-3 h-3 text-emerald-600" />
+                        <span>{isWelcome ? 'Assistant Introduction' : 'PavitraAir Environmental Advisor'}</span>
+                      </span>
+                      {msg.resolved_location && (
+                        <span className="inline-flex items-center px-1.5 py-0.5 rounded-md bg-blue-50 border border-blue-200 text-blue-700 text-[10px] font-medium">
+                          📍 {msg.resolved_location}
+                        </span>
+                      )}
+                      {msg.source && !isWelcome && (
+                        <span
+                          className={`inline-flex items-center px-1.5 py-0.5 rounded-md text-[10px] font-medium ${
+                            msg.source === 'gemini'
+                              ? 'bg-purple-50 border border-purple-200 text-purple-700'
+                              : 'bg-amber-50 border border-amber-200 text-amber-700'
+                          }`}
+                        >
+                          {msg.source === 'gemini' ? '✨ Gemini Intelligence' : '⚙️ Fallback Engine'}
+                        </span>
+                      )}
+                    </div>
+                    <span className="text-[10px] text-slate-400 flex items-center gap-1 shrink-0">
                       <Clock className="w-2.5 h-2.5" />
                       <span>{msg.timestamp}</span>
                     </span>
@@ -350,7 +297,7 @@ export const AirQualityChat: React.FC<AirQualityChatProps> = ({
                     {msg.content}
                   </p>
                 ) : (
-                  renderMessageContent(msg.content)
+                  <MarkdownRenderer content={msg.content} />
                 )}
 
                 {isUser && msg.timestamp && (
@@ -415,12 +362,14 @@ export const AirQualityChat: React.FC<AirQualityChatProps> = ({
             onChange={(e) => setInput(e.target.value)}
             placeholder="Ask about outdoor safety, masks, purifier tips, or smog precautions..."
             disabled={isLoading}
+            aria-label="Ask about air quality or environmental advice"
             className="flex-1 px-4 py-3 text-xs sm:text-sm rounded-2xl bg-slate-50 border border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:bg-white transition-all text-slate-800 placeholder:text-slate-400"
           />
           <button
             type="submit"
             disabled={!input.trim() || isLoading}
-            className="px-4 sm:px-5 py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs sm:text-sm flex items-center gap-2 shadow-xs active:scale-95 transition-all cursor-pointer disabled:opacity-50 disabled:pointer-events-none"
+            aria-label="Send message"
+            className="px-4 sm:px-5 py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs sm:text-sm flex items-center gap-2 shadow-xs active:scale-95 transition-all cursor-pointer disabled:opacity-50 disabled:pointer-events-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:outline-none"
           >
             <span>Send</span>
             <Send className="w-4 h-4" />

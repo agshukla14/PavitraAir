@@ -1,22 +1,178 @@
-from fastapi import APIRouter, status
-from ..schemas.common import ApiResponse, FeatureDeferredResponse
+import logging
+from typing import List
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy.orm import Session
 
-router = APIRouter(prefix="/community", tags=["Community"])
+from ..core.database import get_db
+from ..core.deps import get_current_user
+from ..models.user import User
+from ..schemas.common import ApiResponse
+from ..schemas.community import (
+    CommunityOverviewResponse,
+    CommunityChallengeItem,
+    LogProgressRequest,
+    LogProgressResponse,
+)
+from ..services.community_engine import CommunityEngine
+
+logger = logging.getLogger("pavitraair.community")
+
+router = APIRouter(prefix="/community", tags=["Community Challenges"])
+
+
+@router.get(
+    "/overview",
+    response_model=ApiResponse[CommunityOverviewResponse],
+    status_code=status.HTTP_200_OK,
+    summary="Get Community Challenges & Impact Overview",
+    description="Returns aggregate collective impact, curated challenges with user progress, and privacy-safe leaderboard.",
+)
+def get_community_overview(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    try:
+        overview = CommunityEngine.get_community_overview(user=current_user, db=db)
+        return ApiResponse(
+            success=True,
+            message="Community challenges overview retrieved successfully.",
+            data=overview,
+        )
+    except Exception as e:
+        logger.error(f"Error fetching community overview for user {current_user.id}: {e}", exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Could not retrieve community overview: {str(e)}",
+        )
 
 
 @router.get(
     "/challenges",
-    response_model=ApiResponse[FeatureDeferredResponse],
+    response_model=ApiResponse[List[CommunityChallengeItem]],
     status_code=status.HTTP_200_OK,
-    summary="Community Challenges (Phase 1 Preparedness)",
+    summary="List All Active Community Challenges",
+    description="Lists all available clean-air challenges with participant counts and user enrollment status.",
 )
-def list_community_challenges():
-    return ApiResponse(
-        success=True,
-        message="Community challenges router initialized.",
-        data=FeatureDeferredResponse(
-            feature_name="Community Challenges & Leaderboards",
-            status="prepared_for_phase_2",
-            message="Social impact challenges and community participation activate in Phase 2.",
-        ),
-    )
+def list_community_challenges(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    try:
+        overview = CommunityEngine.get_community_overview(user=current_user, db=db)
+        return ApiResponse(
+            success=True,
+            message="Community challenges retrieved successfully.",
+            data=overview.challenges,
+        )
+    except Exception as e:
+        logger.error(f"Error listing challenges for user {current_user.id}: {e}", exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Could not list community challenges: {str(e)}",
+        )
+
+
+@router.post(
+    "/challenges/{challenge_id}/join",
+    response_model=ApiResponse[CommunityChallengeItem],
+    status_code=status.HTTP_200_OK,
+    summary="Join a Community Challenge",
+    description="Enrolls the authenticated user into the specified clean-air challenge.",
+)
+def join_community_challenge(
+    challenge_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    try:
+        challenge_item = CommunityEngine.join_challenge(
+            user=current_user,
+            challenge_id=challenge_id,
+            db=db,
+        )
+        return ApiResponse(
+            success=True,
+            message=f"Successfully joined challenge '{challenge_item.title}'.",
+            data=challenge_item,
+        )
+    except ValueError as ve:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(ve),
+        )
+    except Exception as e:
+        logger.error(f"Error enrolling user {current_user.id} in challenge {challenge_id}: {e}", exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Could not join challenge: {str(e)}",
+        )
+
+
+@router.post(
+    "/challenges/{challenge_id}/progress",
+    response_model=ApiResponse[LogProgressResponse],
+    status_code=status.HTTP_200_OK,
+    summary="Log Progress on an Enrolled Challenge",
+    description="Increments completed units (e.g. +1 trip, +1 session), computes CO2 saved, and updates completion status.",
+)
+def log_challenge_progress(
+    challenge_id: int,
+    payload: LogProgressRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    try:
+        result = CommunityEngine.log_progress(
+            user=current_user,
+            challenge_id=challenge_id,
+            increment=payload.increment,
+            db=db,
+        )
+        return ApiResponse(
+            success=True,
+            message="Progress logged successfully.",
+            data=result,
+        )
+    except ValueError as ve:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(ve),
+        )
+    except Exception as e:
+        logger.error(f"Error logging progress for user {current_user.id} on challenge {challenge_id}: {e}", exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Could not log progress: {str(e)}",
+        )
+
+
+@router.delete(
+    "/challenges/{challenge_id}/leave",
+    response_model=ApiResponse[bool],
+    status_code=status.HTTP_200_OK,
+    summary="Leave a Community Challenge",
+    description="Removes the authenticated user's participation from the challenge.",
+)
+def leave_community_challenge(
+    challenge_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    try:
+        success = CommunityEngine.leave_challenge(
+            user=current_user,
+            challenge_id=challenge_id,
+            db=db,
+        )
+        msg = "Successfully left challenge." if success else "You were not actively participating in this challenge."
+        return ApiResponse(
+            success=True,
+            message=msg,
+            data=success,
+        )
+    except Exception as e:
+        logger.error(f"Error leaving challenge {challenge_id} for user {current_user.id}: {e}", exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Could not leave challenge: {str(e)}",
+        )
