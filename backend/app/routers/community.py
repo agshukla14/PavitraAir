@@ -1,19 +1,22 @@
 import logging
-from typing import List
-from fastapi import APIRouter, Depends, HTTPException, status
+
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
+
+from app.i18n import resolve_language
+from app.services.community import CommunityEngine
 
 from ..core.database import get_db
 from ..core.deps import get_current_user
+from ..core.errors import format_error_detail
 from ..models.user import User
 from ..schemas.common import ApiResponse
 from ..schemas.community import (
-    CommunityOverviewResponse,
     CommunityChallengeItem,
+    CommunityOverviewResponse,
     LogProgressRequest,
     LogProgressResponse,
 )
-from ..services.community_engine import CommunityEngine
 
 logger = logging.getLogger("pavitraair.community")
 
@@ -28,11 +31,13 @@ router = APIRouter(prefix="/community", tags=["Community Challenges"])
     description="Returns aggregate collective impact, curated challenges with user progress, and privacy-safe leaderboard.",
 )
 def get_community_overview(
+    request: Request,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     try:
-        overview = CommunityEngine.get_community_overview(user=current_user, db=db)
+        lang = resolve_language(request, current_user)
+        overview = CommunityEngine.get_community_overview(user=current_user, db=db, lang=lang)
         return ApiResponse(
             success=True,
             message="Community challenges overview retrieved successfully.",
@@ -42,23 +47,25 @@ def get_community_overview(
         logger.error(f"Error fetching community overview for user {current_user.id}: {e}", exc_info=True)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Could not retrieve community overview: {str(e)}",
+            detail=format_error_detail("Could not retrieve community overview", e),
         )
 
 
 @router.get(
     "/challenges",
-    response_model=ApiResponse[List[CommunityChallengeItem]],
+    response_model=ApiResponse[list[CommunityChallengeItem]],
     status_code=status.HTTP_200_OK,
     summary="List All Active Community Challenges",
     description="Lists all available clean-air challenges with participant counts and user enrollment status.",
 )
 def list_community_challenges(
+    request: Request,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     try:
-        overview = CommunityEngine.get_community_overview(user=current_user, db=db)
+        lang = resolve_language(request, current_user)
+        overview = CommunityEngine.get_community_overview(user=current_user, db=db, lang=lang)
         return ApiResponse(
             success=True,
             message="Community challenges retrieved successfully.",
@@ -68,7 +75,7 @@ def list_community_challenges(
         logger.error(f"Error listing challenges for user {current_user.id}: {e}", exc_info=True)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Could not list community challenges: {str(e)}",
+            detail=format_error_detail("Could not list community challenges", e),
         )
 
 
@@ -95,6 +102,8 @@ def join_community_challenge(
             message=f"Successfully joined challenge '{challenge_item.title}'.",
             data=challenge_item,
         )
+    except HTTPException:
+        raise
     except ValueError as ve:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -104,7 +113,7 @@ def join_community_challenge(
         logger.error(f"Error enrolling user {current_user.id} in challenge {challenge_id}: {e}", exc_info=True)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Could not join challenge: {str(e)}",
+            detail=format_error_detail("Could not join challenge", e),
         )
 
 
@@ -133,16 +142,20 @@ def log_challenge_progress(
             message="Progress logged successfully.",
             data=result,
         )
+    except HTTPException:
+        raise
     except ValueError as ve:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=str(ve),
         )
     except Exception as e:
-        logger.error(f"Error logging progress for user {current_user.id} on challenge {challenge_id}: {e}", exc_info=True)
+        logger.error(
+            f"Error logging progress for user {current_user.id} on challenge {challenge_id}: {e}", exc_info=True
+        )
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Could not log progress: {str(e)}",
+            detail=format_error_detail("Could not log progress", e),
         )
 
 
@@ -170,9 +183,11 @@ def leave_community_challenge(
             message=msg,
             data=success,
         )
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"Error leaving challenge {challenge_id} for user {current_user.id}: {e}", exc_info=True)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Could not leave challenge: {str(e)}",
+            detail=format_error_detail("Could not leave challenge", e),
         )

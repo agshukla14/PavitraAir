@@ -1,22 +1,25 @@
 import json
-from fastapi import APIRouter, Depends, HTTPException, status
+
+from fastapi import APIRouter, Depends, status
 from sqlalchemy.orm import Session
+
+from app.services.users import build_user_response, save_user_onboarding
+
 from ..core.database import get_db
 from ..core.deps import get_current_user
-from ..models.user import User, UserProfile, HouseholdMember, LifestylePreference
+from ..models.user import HouseholdMember, LifestylePreference, User, UserProfile
 from ..schemas.common import ApiResponse
 from ..schemas.user import (
-    UserResponse,
-    UserProfileResponse,
-    UserProfileUpdate,
     HouseholdMemberResponse,
     HouseholdMemberUpdate,
     LifestylePreferenceResponse,
     LifestylePreferenceUpdate,
     OnboardingPayload,
     OnboardingStatusResponse,
+    UserProfileResponse,
+    UserProfileUpdate,
+    UserResponse,
 )
-from ..services.user_service import build_user_response, save_user_onboarding
 
 router = APIRouter(prefix="/users", tags=["Users"])
 
@@ -24,6 +27,7 @@ router = APIRouter(prefix="/users", tags=["Users"])
 # ==========================================
 # 1. USER PROFILE ENDPOINTS
 # ==========================================
+
 
 @router.get(
     "/profile",
@@ -47,7 +51,8 @@ def get_user_profile(
     return ApiResponse(
         success=True,
         message="User profile retrieved successfully.",
-        data=user_data.profile or UserProfileResponse(
+        data=user_data.profile
+        or UserProfileResponse(
             id=profile.id,
             user_id=profile.user_id,
             household_size=profile.household_size or 1,
@@ -92,6 +97,8 @@ def update_user_profile(
         profile.longitude = payload.longitude
     if payload.household_size is not None:
         profile.household_size = payload.household_size
+    if payload.preferred_language is not None:
+        profile.preferred_language = payload.preferred_language
 
     if profile.city:
         profile.location = f"{profile.city}, {profile.state}" if profile.state else profile.city
@@ -109,6 +116,7 @@ def update_user_profile(
 # ==========================================
 # 2. ONBOARDING WIZARD ENDPOINTS
 # ==========================================
+
 
 @router.get(
     "/onboarding",
@@ -175,6 +183,7 @@ def update_onboarding(
 # 3. HOUSEHOLD COMPOSITION ENDPOINTS
 # ==========================================
 
+
 @router.get(
     "/household",
     response_model=ApiResponse[HouseholdMemberResponse],
@@ -187,7 +196,8 @@ def get_user_household(current_user: User = Depends(get_current_user)):
     return ApiResponse(
         success=True,
         message="Household composition retrieved.",
-        data=user_data.household or HouseholdMemberResponse(
+        data=user_data.household
+        or HouseholdMemberResponse(
             children_count=0,
             teenagers_count=0,
             adults_count=1,
@@ -238,6 +248,7 @@ def update_user_household(
 # ==========================================
 # 4. LIFESTYLE & PREFERENCES ENDPOINTS
 # ==========================================
+
 
 @router.get(
     "/preferences",

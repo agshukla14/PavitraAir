@@ -1,7 +1,9 @@
 import logging
-from typing import Generator, Tuple, Optional
+from collections.abc import Generator
+
 from sqlalchemy import create_engine, text
-from sqlalchemy.orm import declarative_base, sessionmaker, Session
+from sqlalchemy.orm import Session, declarative_base, sessionmaker
+
 from .config import settings
 
 logger = logging.getLogger("pavitraair.database")
@@ -18,11 +20,12 @@ try:
         pool_pre_ping=True,
         echo=False,
     )
+    logger.info("Database engine initialized at %s", settings.DATABASE_URL)
 except Exception as e:
     logger.error(f"Failed to initialize database engine: {e}")
-    # Fallback to local SQLite if invalid URL
+    # Fallback to configured URL
     engine = create_engine(
-        "sqlite:///./pavitraair.db",
+        settings.DATABASE_URL,
         connect_args={"check_same_thread": False},
         pool_pre_ping=True,
     )
@@ -44,7 +47,7 @@ def get_db() -> Generator[Session, None, None]:
         db.close()
 
 
-def check_database_connection() -> Tuple[bool, Optional[str]]:
+def check_database_connection() -> tuple[bool, str | None]:
     """
     Safely ping database to verify active connection.
     Returns (is_connected, error_message).

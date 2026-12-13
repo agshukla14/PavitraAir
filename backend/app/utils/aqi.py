@@ -1,28 +1,31 @@
-from typing import Optional, Dict, Any
+from typing import Any
+
+from .cpcb_aqi import (  # noqa: F401
+    calculate_cpcb_aqi,
+    compute_diurnal_smog_windows,
+    get_caqm_grap_stage,
+)
 
 
-def degrees_to_compass(degrees: Optional[float]) -> str:
+def degrees_to_compass(degrees: float | None) -> str:
     """
     Converts meteorological wind direction in degrees (0-360) to 16-point compass direction.
     """
     if degrees is None:
         return "N/A"
-    directions = [
-        "N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE",
-        "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"
-    ]
+    directions = ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"]
     idx = int((degrees + 11.25) / 22.5) % 16
     return directions[idx]
 
 
-def map_weather_code(code: Optional[int]) -> Dict[str, str]:
+def map_weather_code(code: int | None) -> dict[str, str]:
     """
     Maps WMO weather interpretation code to readable condition text and icon identifier.
     """
     if code is None:
         return {"description": "Unknown", "condition": "unknown", "icon": "cloud"}
 
-    wmo_map: Dict[int, Dict[str, str]] = {
+    wmo_map: dict[int, dict[str, str]] = {
         0: {"description": "Clear Sky", "condition": "clear", "icon": "sun"},
         1: {"description": "Mainly Clear", "condition": "mostly_clear", "icon": "sun"},
         2: {"description": "Partly Cloudy", "condition": "partly_cloudy", "icon": "cloud-sun"},
@@ -55,7 +58,7 @@ def map_weather_code(code: Optional[int]) -> Dict[str, str]:
     return wmo_map.get(code, {"description": "Cloudy", "condition": "cloudy", "icon": "cloud"})
 
 
-def get_us_aqi_category(aqi: Optional[int]) -> Dict[str, Any]:
+def get_us_aqi_category(aqi: int | None) -> dict[str, Any]:
     """
     Evaluates US EPA AQI index into formal category, color representation,
     health summary, and rule-based pollution alert.
@@ -149,11 +152,11 @@ def get_us_aqi_category(aqi: Optional[int]) -> Dict[str, Any]:
 
 
 def generate_air_quality_insight(
-    aqi: Optional[int],
-    pm25: Optional[float],
-    pm10: Optional[float],
+    aqi: int | None,
+    pm25: float | None,
+    pm10: float | None,
     category: str,
-    wind_speed: Optional[float] = None,
+    wind_speed: float | None = None,
 ) -> str:
     """
     Produces rule-based, objective insight describing the ambient conditions
@@ -170,16 +173,22 @@ def generate_air_quality_insight(
                 f"Fine particulate matter (PM2.5) stands at {pm25:.1f} µg/m³, which exceeds the WHO 24-hour guideline."
             )
         else:
-            parts.append(f"Fine particulate matter (PM2.5) is at {pm25:.1f} µg/m³, indicating favorable ambient conditions.")
+            parts.append(
+                f"Fine particulate matter (PM2.5) is at {pm25:.1f} µg/m³, indicating favorable ambient conditions."
+            )
 
     if wind_speed is not None:
         if wind_speed < 8.0:
-            parts.append("Surface winds are light, reducing pollutant dispersion and trapping particulates near the ground.")
+            parts.append(
+                "Surface winds are light, reducing pollutant dispersion and trapping particulates near the ground."
+            )
         elif wind_speed > 20.0:
             parts.append("Moderate to brisk winds are actively dispersing atmospheric pollutants.")
 
     if aqi > 100:
-        parts.append("Sensitive groups (children, seniors, individuals with respiratory conditions) should minimize prolonged outdoor exertion.")
+        parts.append(
+            "Sensitive groups (children, seniors, individuals with respiratory conditions) should minimize prolonged outdoor exertion."
+        )
     else:
         parts.append("Outdoor activities are generally safe for the vast majority of the community.")
 

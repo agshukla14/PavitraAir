@@ -1,9 +1,11 @@
 import logging
-from typing import List
-from fastapi import APIRouter, Query, HTTPException, status
+
+from fastapi import APIRouter, HTTPException, Query, status
+
+from app.services.air import GeocodingService
+
 from ..schemas.common import ApiResponse
 from ..schemas.location import LocationItem, LocationSearchResponse
-from ..services.geocoding_service import GeocodingService
 
 logger = logging.getLogger("pavitraair.routers.locations")
 
@@ -39,7 +41,7 @@ async def search_locations(
 
 @router.get(
     "/default",
-    response_model=ApiResponse[List[LocationItem]],
+    response_model=ApiResponse[list[LocationItem]],
     status_code=status.HTTP_200_OK,
     summary="Get Standard Indian Stations",
     description="Returns pre-curated reference monitoring locations across India for instant selection.",

@@ -1,18 +1,19 @@
 import logging
-from typing import Optional
+
 from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session
+
+from app.services.simulator import SimulatorEngine
 
 from ..core.database import get_db
 from ..core.deps import get_current_user
 from ..models.user import User
 from ..schemas.common import ApiResponse
 from ..schemas.simulator import (
-    SimulatorScenarioRequest,
-    SimulatorRunResponse,
     SimulatorDefaultsResponse,
+    SimulatorRunResponse,
+    SimulatorScenarioRequest,
 )
-from ..services.simulator_engine import SimulatorEngine
 
 logger = logging.getLogger("pavitraair.simulator")
 
@@ -26,9 +27,9 @@ router = APIRouter(prefix="/simulator", tags=["What-If Simulator"])
     summary="Get Pre-Populated What-If Simulation Defaults",
 )
 async def get_simulator_defaults(
-    location: Optional[str] = Query(None, description="Optional city/location name override"),
-    latitude: Optional[float] = Query(None, description="Optional latitude override"),
-    longitude: Optional[float] = Query(None, description="Optional longitude override"),
+    location: str | None = Query(None, description="Optional city/location name override"),
+    latitude: float | None = Query(None, description="Optional latitude override"),
+    longitude: float | None = Query(None, description="Optional longitude override"),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):

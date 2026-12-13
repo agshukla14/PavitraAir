@@ -1,0 +1,228 @@
+{
+  "planner": {
+    "summary": {
+      "good": "Air quality in {location} is currently Good (US AQI {aqi}). Take advantage of clean atmospheric conditions for natural ventilation and outdoor activities.",
+      "moderate": "Air quality in {location} is Moderate (US AQI {aqi}). Plan sensitive outdoor routines and ventilation around afternoon peak dispersion hours.",
+      "sensitive": "Air quality in {location} is Unhealthy for Sensitive Groups (US AQI {aqi}, PM2.5 {pm25} µg/m³). Protect morning commutes and maintain clean indoor air.",
+      "unhealthy": "Air quality in {location} is Unhealthy (US AQI {aqi}, PM2.5 {pm25} µg/m³). Minimize outdoor exposure, seal windows during smog inversions, and practice active filtration.",
+      "hazardous": "Air quality in {location} is Hazardous (US AQI {aqi}). Limit all non-essential outdoor transit, keep indoor spaces strictly filtered, and safeguard family members."
+    },
+    "actions": {
+      "equip_n95": {
+        "title": "Equip Well-Fitted N95 Mask for Commute",
+        "description": "Morning boundary-layer thermal inversion traps vehicular exhaust and particulates. As you commute via {transport}, wear a well-sealed N95 respirator.",
+        "action": "Fasten N95 mask snugly over nose and chin before departing.",
+        "timing_reason": "Morning road-level pollution peaks during rush hour between 7:30 AM and 10:00 AM."
+      },
+      "recirculation": {
+        "title": "Set Vehicle AC to Internal Recirculation",
+        "description": "Keep car windows fully rolled up and enable cabin internal air recirculation to prevent drafting roadside exhaust (US AQI {aqi}).",
+        "action": "Press vehicle internal recirculation button upon starting commute.",
+        "timing_reason": "Prevents drawing morning heavy traffic particulates into vehicle cabin."
+      },
+      "smooth_commute": {
+        "title": "Smooth Morning Commute Planning",
+        "description": "Current AQI is {aqi} in {location}. Maintain standard commute timing via {transport} while avoiding heavy idling intersections.",
+        "action": "Travel during optimal flow windows to avoid prolonged exhaust exposure.",
+        "timing_reason": "Normal morning atmospheric boundary layer conditions."
+      },
+      "afternoon_ventilation": {
+        "title": "Solar Mixing Dispersion Window (Ventilate Briefly)",
+        "description": "Afternoon solar warming elevates the atmospheric boundary layer, causing ground-level smog dilution. Open windows for 10–15 minutes.",
+        "action": "Open opposite windows briefly between 12:30 PM and 3:00 PM for cross-ventilation.",
+        "timing_reason": "Atmospheric boundary layer height reaches maximum daily vertical mixing during midday."
+      },
+      "indoor_lunch": {
+        "title": "Indoor Hydration & Midday Protection",
+        "description": "PM2.5 levels remain elevated at {pm25} µg/m³. Keep windows sealed and drink water frequently to keep mucous membranes hydrated.",
+        "action": "Stay indoors for lunch and maintain air purifier circulation.",
+        "timing_reason": "Prevents cumulative particulate inhalation during peak daylight hours."
+      },
+      "outdoor_errands": {
+        "title": "Optimal Afternoon Window for Outdoor Tasks",
+        "description": "Clean air conditions permit comfortable outdoor activities and grocery trips across {location}.",
+        "action": "Complete daily outdoor tasks during early afternoon hours.",
+        "timing_reason": "Favorable thermal mixing ensures lowest daily PM2.5 concentrations."
+      },
+      "evening_sanctuary": {
+        "title": "Seal Living Quarters & Engage Bedroom Purifier",
+        "description": "Evening radiation ground inversion traps cooling nocturnal air and traffic emissions. Power on bedroom HEPA filtration.",
+        "action": "Turn bedroom air purifier to medium/high speed 45 minutes before sleep.",
+        "timing_reason": "Nocturnal ground temperature inversion starts compressing planetary boundary layer from 6:00 PM."
+      },
+      "evening_windows": {
+        "title": "Close Windows Against Nocturnal Smog Accumulation",
+        "description": "Falling nocturnal temperatures reduce vertical dispersion. Close all balcony doors and windows across {location}.",
+        "action": "Ensure all exterior doors and windows are tightly latched by 6:30 PM.",
+        "timing_reason": "Cold nocturnal ground layer prevents vertical atmospheric dispersion."
+      },
+      "evening_walk": {
+        "title": "Relaxed Evening Routine",
+        "description": "Ambient conditions remain comfortable. Enjoy indoor relaxation or a pleasant evening neighborhood walk.",
+        "action": "Keep indoor air fresh and maintain regular household routine.",
+        "timing_reason": "Stable evening atmospheric profile without hazardous accumulation."
+      }
+    }
+  },
+  "indoor": {
+    "status": {
+      "sealed": {
+        "title": "Strict Envelope Sealing Required",
+        "summary": "Hazardous outdoor air in {location} (US AQI {aqi}, PM2.5 {pm25} µg/m³). Keep all exterior windows and doors tightly sealed."
+      },
+      "recirculation": {
+        "title": "Active Indoor Purifier Recirculation Mode",
+        "summary": "Outdoor air quality in {location} is Unhealthy (US AQI {aqi}, PM2.5 {pm25} µg/m³). Avoid outdoor ventilation and operate purifiers in closed loops."
+      },
+      "midday": {
+        "title": "Controlled Midday Ventilation Window",
+        "summary": "Outdoor air quality in {location} is Moderate (US AQI {aqi}, PM2.5 {pm25} µg/m³). Limit window ventilation to a brief 10–15 minute window during peak afternoon dispersion."
+      },
+      "cross": {
+        "title": "Brief Cross-Ventilation Window",
+        "summary": "Outdoor air quality in {location} is Good (US AQI {aqi}, PM2.5 {pm25} µg/m³). Safe for natural cross-ventilation to flush accumulated indoor carbon dioxide."
+      }
+    },
+    "safety_disclosure": "Modeled guidance derived from outdoor atmospheric telemetry and household lifestyle profiles. PavitraAir does not assume physical indoor hardware sensors are installed. Recommendations provide preventive behavioral and exposure-reduction interventions.",
+    "purifier": {
+      "good": "Run air purifier on auto or low mode in the central living room. Vacuum or rinse pre-filter mesh monthly to maintain high airflow efficiency.",
+      "moderate": "Operate True HEPA purifier on medium fan speed in primary occupied rooms. Ensure purifier is positioned at least 1–2 feet away from walls and curtains for unrestricted 360° intake.",
+      "unhealthy": "Maintain continuous True HEPA filtration on medium/high speed in active living zones. Pre-run the unit in bedrooms on auto/sleep mode 45 minutes before bedtime to ensure a clean breathing sanctuary.",
+      "no_purifier_good": "Without a powered air purifier, take advantage of clean outdoor air for natural cross-ventilation, and maintain regular damp microfiber surface cleaning to prevent indoor dust accumulation.",
+      "no_purifier_poor": "Establish a clean-room sleep sanctuary without hardware: select the most airtight bedroom, keep windows latched, place a rolled damp cloth at the door threshold to block hallway drafts, and strictly eliminate indoor combustion sources."
+    },
+    "actions": {
+      "kitchen": {
+        "title": "Run Kitchen Exhaust During & After Cooking",
+        "description": "Cooking oils and gas burners emit ultrafine particulates and nitrogen oxides. Operate mechanical exhaust fans during all stove operations.",
+        "action": "Turn on kitchen exhaust chimney or range hood on medium-high speed.",
+        "rationale": "High-heat frying can generate localized indoor PM2.5 spikes exceeding 250 µg/m³."
+      },
+      "bedroom": {
+        "title": "Pre-Filter Bedroom Sleep Sanctuary",
+        "description": "Create a clean-air sleep environment by running your HEPA purifier in the bedroom prior to bedtime with doors latched.",
+        "action": "Turn on bedroom purifier 30–45 minutes before sleeping on medium fan speed.",
+        "rationale": "You spend 7–8 continuous hours breathing bedroom air; clean overnight air accelerates pulmonary recovery."
+      },
+      "living": {
+        "title": "Damp Microfiber Mopping for Surface Dust",
+        "description": "Avoid dry sweeping which violently resuspends settled thoracic particulates into the breathing zone. Use damp microfiber mopping.",
+        "action": "Wipe high-traffic surfaces with a damp cloth instead of dry brooms.",
+        "rationale": "Dry brooms aerosolize settled PM10 particles that remain suspended in ambient room air for hours."
+      },
+      "cleaning": {
+        "title": "Source Control: Restrict Incense & Harsh Aerosols",
+        "description": "Avoid burning dhoop, agarbatti incense, mosquito coils, or using scented aerosol sprays during winter smog days.",
+        "action": "Refrain from lighting incense sticks or indoor open flames today.",
+        "rationale": "Burning incense emits heavy polycyclic aromatic hydrocarbons and fine soot into enclosed spaces."
+      }
+    }
+  },
+  "recommendations": {
+    "n95": {
+      "title": "Equip Certified N95 Respirator",
+      "explanation": "Ambient outdoor PM2.5 concentrations in {location} (US AQI {aqi}) require physical particulate barrier protection for outdoor transit.",
+      "action": "Wear a fitted N95 respirator mask whenever leaving home."
+    },
+    "purifier": {
+      "title": "Continuous Indoor HEPA Filtration",
+      "explanation": "Indoor air quality in {location} deteriorates due to infiltration. Keep mechanical HEPA purifiers running continuously in closed rooms.",
+      "action": "Operate indoor air purifier on auto or medium mode in living areas."
+    },
+    "commute": {
+      "title": "Switch to Sealed Low-Emission Commute",
+      "explanation": "Roadside emissions are intensely concentrated. Shift from two-wheelers to metro rail or carpooling with recirculated air.",
+      "action": "Use metro transit or carpool with cabin AC set to internal recirculation."
+    },
+    "ventilation": {
+      "title": "Observe Safe Ventilation Windows",
+      "explanation": "Avoid morning and evening window opening when temperature inversions trap surface smog. Ventilate only during sunny afternoons.",
+      "action": "Keep windows latched during morning hours; ventilate only between 1:00 PM and 3:00 PM."
+    },
+    "plants": {
+      "title": "Natural Indoor Air Purification & Humidity",
+      "explanation": "Indoor foliage like Areca Palm and Snake Plant helps stabilize indoor humidity and absorbs minor VOC pollutants.",
+      "action": "Place indoor plants in living and work spaces to maintain pleasant indoor humidity."
+    },
+    "vulnerable": {
+      "title": "Protect Vulnerable Household Members",
+      "explanation": "Children and seniors are disproportionately sensitive to thoracic particulates. Limit their outdoor exposure strictly today.",
+      "action": "Keep children and elderly family members indoors in filtered air zones."
+    }
+  },
+  "community": {
+    "privacy_assurance": "Only aggregated collective figures and anonymized participant nicknames are displayed. Personal routines, home coordinates, and identity profiles remain strictly confidential.",
+    "challenges": {
+      "transit_hero": {
+        "title": "Metro & Bus Commuter Challenge",
+        "description": "Shift 5 daily round-trip commutes from private fossil vehicles to electric metro or public transit to prevent 18.5 kg CO2e."
+      },
+      "ev_shift": {
+        "title": "Electric Mobility Pioneer",
+        "description": "Complete 30 km of personal travel using an electric two-wheeler or electric vehicle rather than petrol transit."
+      },
+      "clean_kitchen": {
+        "title": "Kitchen Fume Source Control",
+        "description": "Run your kitchen exhaust chimney or range hood during all cooking sessions for 7 consecutive days."
+      },
+      "sleep_sanctuary": {
+        "title": "Sleep Sanctuary Pre-Purification",
+        "description": "Run your bedroom air purifier for 45 minutes prior to sleep for 5 nights to ensure deep particulate recovery."
+      },
+      "wet_mopping": {
+        "title": "Zero-Resuspension Cleaning Streak",
+        "description": "Replace dry broom sweeping with damp microfiber mopping for 7 consecutive days to eliminate particulate dust resuspension."
+      },
+      "plant_greenery": {
+        "title": "Indoor Foliage Care Challenge",
+        "description": "Maintain 3 or more air-purifying indoor plants with clean leaves for natural humidity regulation across 14 days."
+      },
+      "carpool_streak": {
+        "title": "Shared Commute Champion",
+        "description": "Share rides or carpool with colleagues for 3 commute days, cutting vehicle kilometers and highway congestion in half."
+      },
+      "zero_burn": {
+        "title": "Zero Open Burning Watch",
+        "description": "Commit to zero open waste or biomass burning in your neighborhood and report municipal smog violations."
+      },
+      "metro_master": {
+        "title": "Metro Commuter Streak",
+        "description": "Shift 10 commuting journeys from solo private vehicles to electric rapid rail transit."
+      },
+      "wfh_hero": {
+        "title": "Remote Work Smog Shield",
+        "description": "Eliminate 8 days of vehicular rush-hour travel by telecommuting and running a home clean-air space."
+      },
+      "clean_sleep_sanctuary": {
+        "title": "Clean Sleep Sanctuary Week",
+        "description": "Seal bedroom windows before dusk, damp-mop floors, and pre-run your bedroom sleep sanctuary for 7 nights."
+      },
+      "active_mile_hero": {
+        "title": "Zero-Tailpipe Short Trips",
+        "description": "Replace 15 motor vehicle errands under 3 km with human-powered cycling or walking during healthy AQI hours."
+      },
+      "anti_idling_champion": {
+        "title": "No-Idling Traffic Defender",
+        "description": "Switch off car/two-wheeler engine during long traffic signal waits (>20s) for 20 trips."
+      },
+      "stubble_free_table": {
+        "title": "Sustainable Harvest Supporter",
+        "description": "Prepare 12 seasonal meals using produce from bio-decomposer certified stubble-free farms."
+      },
+      "wet_mop_crusade": {
+        "title": "Zero-Resuspension Cleaning",
+        "description": "Replace broom sweeping with damp micro-fiber mopping across your home for 14 days straight to stop PM2.5 resuspension."
+      },
+      "ev_charging_shift": {
+        "title": "Off-Peak EV Power Shift",
+        "description": "Charge your electric two-wheeler or EV exclusively during off-peak overnight hours for 15 charging sessions."
+      }
+    }
+  },
+  "chat": {
+    "emergency_notice": "**URGENT MEDICAL NOTICE**: If you or someone with you is experiencing chest pain, severe breathing difficulty, shortness of breath, or fainting, please **seek immediate emergency medical care or call your local emergency service (112)**. PavitraAir provides environmental awareness and preventive guidance, not emergency clinical treatment.",
+    "prescription_guardrail": "**CLINICAL NOTICE**: PavitraAir is an environmental lifestyle platform and cannot prescribe medications, inhaler dosages, or clinical treatments. Please consult a qualified pulmonologist or physician for medical treatment plans.",
+    "default_welcome": "Hello! I am your PavitraAir Intelligent Assistant. I monitor real-time atmospheric telemetry for **{location}** (US AQI: {aqi}, {category}) and personalize guidance to your lifestyle. How can I help you today?",
+    "general_smog_advice": "Based on live atmospheric conditions in {location} (US AQI: {aqi}), particulate levels are elevated. Prioritize N95 mask protection outdoors, seal windows during morning inversion peaks, and maintain active indoor air purification."
+  }
+}

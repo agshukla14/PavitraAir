@@ -1,24 +1,25 @@
 from datetime import datetime
-from typing import Optional, List, Dict, Any
+from typing import Any
+
 from pydantic import BaseModel, ConfigDict, Field
 
 
 class AirQualityRecordBase(BaseModel):
     location: str
-    latitude: Optional[float] = None
-    longitude: Optional[float] = None
+    latitude: float | None = None
+    longitude: float | None = None
     aqi: int = Field(..., ge=0, le=500)
     aqi_system: str = "US AQI"
     pm25: float = Field(..., ge=0.0)
     pm10: float = Field(..., ge=0.0)
-    co: Optional[float] = None
-    no2: Optional[float] = None
-    so2: Optional[float] = None
-    o3: Optional[float] = None
-    temperature: Optional[float] = None
-    humidity: Optional[float] = None
-    wind_speed: Optional[float] = None
-    wind_direction: Optional[float] = None
+    co: float | None = None
+    no2: float | None = None
+    so2: float | None = None
+    o3: float | None = None
+    temperature: float | None = None
+    humidity: float | None = None
+    wind_speed: float | None = None
+    wind_direction: float | None = None
     data_source: str = "Open-Meteo Air Quality API"
     data_type: str = "model_estimate"
 
@@ -36,11 +37,11 @@ class AirQualityRecordResponse(AirQualityRecordBase):
 
 class HourlyAirQualityPoint(BaseModel):
     time: str
-    us_aqi: Optional[int] = None
-    category: Optional[str] = None
-    color: Optional[str] = None
-    pm25: Optional[float] = None
-    pm10: Optional[float] = None
+    us_aqi: int | None = None
+    category: str | None = None
+    color: str | None = None
+    pm25: float | None = None
+    pm10: float | None = None
 
 
 class AirQualitySummary(BaseModel):
@@ -50,27 +51,34 @@ class AirQualitySummary(BaseModel):
     aqi: int
     aqi_system: str = "US AQI"
     aqi_system_disclaimer: str = (
-        "Calculated according to US EPA AQI standards. "
-        "Distinct from Indian CPCB National Air Quality Index."
+        "Calculated according to US EPA AQI standards. Distinct from Indian CPCB National Air Quality Index."
+    )
+    cpcb_aqi: int | None = Field(default=None, description="Indian CPCB National AQI (0-500)")
+    cpcb_meta: dict[str, Any] | None = Field(default=None, description="CPCB category and sub-indices")
+    caqm_grap: dict[str, Any] | None = Field(
+        default=None, description="Commission for Air Quality Management (CAQM) GRAP stage advisory"
+    )
+    diurnal_windows: dict[str, Any] | None = Field(
+        default=None, description="Diurnal smog and ground inversion risk windows"
     )
     category: str
-    category_meta: Optional[Dict[str, Any]] = None
+    category_meta: dict[str, Any] | None = None
     pm25: float
     pm10: float
-    co: Optional[float] = None
-    no2: Optional[float] = None
-    so2: Optional[float] = None
-    ozone: Optional[float] = None
-    temperature: Optional[float] = None
-    apparent_temperature: Optional[float] = None
-    humidity: Optional[float] = None
-    wind_speed: Optional[float] = None
-    wind_direction: Optional[float] = None
-    wind_compass: Optional[str] = None
-    weather_description: Optional[str] = None
+    co: float | None = None
+    no2: float | None = None
+    so2: float | None = None
+    ozone: float | None = None
+    temperature: float | None = None
+    apparent_temperature: float | None = None
+    humidity: float | None = None
+    wind_speed: float | None = None
+    wind_direction: float | None = None
+    wind_compass: str | None = None
+    weather_description: str | None = None
     recorded_at: str
-    insight: Optional[str] = None
-    hourly_forecast: Optional[List[Dict[str, Any]]] = None
+    insight: str | None = None
+    hourly_forecast: list[dict[str, Any]] | None = None
     is_demo: bool = False
     data_source: str = "Open-Meteo Air Quality API (Copernicus / CAMS / NOAA)"
     data_type: str = "atmospheric_model_estimate"
@@ -81,7 +89,7 @@ class AirQualityForecastResponse(BaseModel):
     latitude: float
     longitude: float
     forecast_days: int
-    hourly: List[HourlyAirQualityPoint]
+    hourly: list[HourlyAirQualityPoint]
     aqi_system: str = "US AQI"
     data_source: str = "Open-Meteo Air Quality API"
     data_type: str = "atmospheric_forecast_model"
@@ -91,7 +99,7 @@ class AirQualityHistoryResponse(BaseModel):
     latitude: float
     longitude: float
     past_days: int
-    hourly: List[HourlyAirQualityPoint]
+    hourly: list[HourlyAirQualityPoint]
     aqi_system: str = "US AQI"
     data_source: str = "Open-Meteo Air Quality API"
     data_type: str = "historical_reanalysis_model"

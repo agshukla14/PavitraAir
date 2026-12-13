@@ -1,0 +1,120 @@
+[build-system]
+requires = ["setuptools>=65.0.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pavitraair-backend"
+version = "1.0.0"
+description = "PavitraAir Backend - Intelligent Winter Smog & Air Quality Lifestyle Platform"
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.115.0,<0.116.0",
+    "uvicorn[standard]>=0.32.0,<0.33.0",
+    "sqlalchemy>=2.0.36,<3.0.0",
+    "alembic>=1.14.0,<2.0.0",
+    "pydantic>=2.10.0,<3.0.0",
+    "pydantic-settings>=2.6.0,<3.0.0",
+    "email-validator>=2.4.0",
+    "psycopg2-binary>=2.9.10",
+    "python-dotenv>=1.0.1",
+    "httpx>=0.28.0",
+    "pytest>=8.3.0",
+    "bcrypt>=4.0.0",
+    "pyjwt>=2.8.0",
+    "google-genai>=1.0.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "ruff>=0.17.0",
+    "mypy>=2.4.0",
+    "pytest-cov>=7.1.0",
+    "bandit>=1.9.0",
+    "pip-audit>=2.10.0",
+    "hypothesis>=6.170.0",
+]
+
+[project.urls]
+Homepage = "https://github.com/agshukla14/PavitraAir"
+Repository = "https://github.com/agshukla14/PavitraAir.git"
+Issues = "https://github.com/agshukla14/PavitraAir/issues"
+
+[tool.ruff]
+target-version = "py311"
+line-length = 120
+indent-width = 4
+exclude = [
+    ".git",
+    ".venv",
+    "venv",
+    "alembic",
+    "__pycache__",
+    "build",
+    "dist",
+]
+
+[tool.ruff.lint]
+select = [
+    "E",    # pycodestyle errors
+    "W",    # pycodestyle warnings
+    "F",    # pyflakes
+    "I",    # isort
+    "C4",   # flake8-comprehensions
+    "UP",   # pyupgrade
+    "SIM",  # flake8-simplify
+]
+ignore = [
+    "E501", # line too long (handled by formatter)
+    "SIM108", # ternary operator suggestions
+]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 10
+
+[tool.mypy]
+python_version = "3.11"
+files = ["app"]
+strict = false
+warn_return_any = false
+warn_unused_configs = true
+disallow_untyped_defs = false
+disallow_incomplete_defs = false
+ignore_missing_imports = true
+disable_error_code = ["arg-type", "assignment", "call-arg", "no-any-return", "misc", "index", "attr-defined", "var-annotated"]
+
+[tool.pytest.ini_options]
+minversion = "8.0"
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+python_classes = ["Test*"]
+python_functions = ["test_*"]
+addopts = "-ra -q --strict-markers"
+filterwarnings = [
+    "ignore::DeprecationWarning",
+    "ignore::UserWarning",
+]
+
+[tool.coverage.run]
+source = ["app"]
+branch = true
+omit = [
+    "*/tests/*",
+    "*/alembic/*",
+    "*/__pycache__/*",
+]
+
+[tool.coverage.report]
+exclude_lines = [
+    "pragma: no cover",
+    "def __repr__",
+    "if TYPE_CHECKING:",
+    "raise NotImplementedError",
+    "if __name__ == .__main__.:",
+]
+show_missing = true
+
+[tool.bandit]
+exclude_dirs = [".venv", "venv", "tests", "alembic"]
+skips = ["B101", "B104"]

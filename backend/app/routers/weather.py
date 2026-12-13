@@ -1,8 +1,11 @@
 import logging
-from fastapi import APIRouter, Query, HTTPException, status
+
+from fastapi import APIRouter, HTTPException, Query, status
+
+from app.services.air import WeatherService
+
 from ..schemas.common import ApiResponse
 from ..schemas.weather import WeatherCurrentResponse, WeatherForecastResponse
-from ..services.weather_service import WeatherService
 
 logger = logging.getLogger("pavitraair.routers.weather")
 

@@ -1,12 +1,12 @@
 from ..core.database import Base
-from .user import User, UserProfile, HouseholdMember, LifestylePreference
+from .action_plan import DailyActionItem, DailyActionPlan
 from .air_quality import AirQualityRecord
-from .activity import UserActivity
-from .community import CommunityChallenge, ChallengeParticipation
-from .recommendation import RecommendationRecord
-from .action_plan import DailyActionPlan, DailyActionItem
-from .indoor import IndoorGuidancePlan, IndoorActionItem
+from .community import ChallengeParticipation, ChallengeProgressLog, CommunityChallenge
 from .impact import SustainabilityActionLog
+from .indoor import IndoorActionItem, IndoorGuidancePlan
+from .recommendation import RecommendationRecord
+from .security import RevokedToken
+from .user import HouseholdMember, LifestylePreference, User, UserProfile
 
 __all__ = [
     "Base",
@@ -15,13 +15,14 @@ __all__ = [
     "HouseholdMember",
     "LifestylePreference",
     "AirQualityRecord",
-    "UserActivity",
     "CommunityChallenge",
     "ChallengeParticipation",
+    "ChallengeProgressLog",
     "RecommendationRecord",
     "DailyActionPlan",
     "DailyActionItem",
     "IndoorGuidancePlan",
     "IndoorActionItem",
     "SustainabilityActionLog",
+    "RevokedToken",
 ]

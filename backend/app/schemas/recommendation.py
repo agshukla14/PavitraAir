@@ -1,7 +1,7 @@
 from datetime import datetime
-from typing import List, Optional, Literal, Dict, Any
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from typing import Any, Literal
 
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 CategoryType = Literal[
     "outdoor_safety",
@@ -33,7 +33,7 @@ class RecommendationItem(BaseModel):
     environmental_context: str = Field(..., description="AQI and meteorological context")
     difficulty: str = Field(default="easy", description="Implementation difficulty: easy, moderate, challenging")
     expected_benefit: str = Field(..., description="Practical benefit without unvalidated clinical claims")
-    time_period: Optional[str] = Field(default=None, description="E.g. 'Morning commute', 'Today', 'Evening'")
+    time_period: str | None = Field(default=None, description="E.g. 'Morning commute', 'Today', 'Evening'")
 
     @field_validator("category")
     @classmethod
@@ -70,56 +70,77 @@ class RecommendationItem(BaseModel):
 
 class DataContext(BaseModel):
     location: str
-    latitude: Optional[float] = None
-    longitude: Optional[float] = None
-    aqi: Optional[int] = None
-    aqi_category: Optional[str] = None
-    pm25: Optional[float] = None
-    pm10: Optional[float] = None
+    latitude: float | None = None
+    longitude: float | None = None
+    aqi: int | None = None
+    aqi_category: str | None = None
+    pm25: float | None = None
+    pm10: float | None = None
     aqi_source: str = "Open-Meteo"
     aqi_standard: str = "US AQI (EPA Breakpoints)"
-    weather_description: Optional[str] = None
-    temperature: Optional[float] = None
-    humidity: Optional[float] = None
-    wind_speed: Optional[float] = None
-    wind_compass: Optional[str] = None
+    weather_description: str | None = None
+    temperature: float | None = None
+    humidity: float | None = None
+    wind_speed: float | None = None
+    wind_compass: str | None = None
     generated_at: str
 
 
 class PersonalizedRecommendationsResponse(BaseModel):
     summary: str = Field(..., description="Personalized 1-2 sentence environmental summary")
     overall_status: str = Field(..., description="Status summary: good, moderate, sensitive, unhealthy, hazardous")
-    recommendations: List[RecommendationItem] = Field(..., min_length=1, max_length=6)
+    recommendations: list[RecommendationItem] = Field(..., min_length=1, max_length=6)
     generation_source: str = Field(..., description="'gemini' or 'rule_based_fallback'")
     data_context: DataContext
-    limitations: List[str] = Field(default_factory=list)
+    limitations: list[str] = Field(default_factory=list)
 
 
 class RecommendationHistoryItem(BaseModel):
     id: int
     user_id: int
-    summary: Optional[str] = None
+    summary: str | None = None
     generation_source: str
-    recommendations: List[RecommendationItem]
-    environmental_context: Optional[Dict[str, Any]] = None
+    recommendations: list[RecommendationItem]
+    environmental_context: dict[str, Any] | None = None
     created_at: datetime
 
 
 class ChatRequest(BaseModel):
     message: str = Field(..., min_length=2, max_length=1000)
-    history: Optional[List[Dict[str, str]]] = Field(default_factory=list)
-    latitude: Optional[float] = Field(default=None, ge=-90.0, le=90.0)
-    longitude: Optional[float] = Field(default=None, ge=-180.0, le=180.0)
-    location: Optional[str] = Field(default=None)
+    history: list[dict[str, str]] | None = Field(default_factory=list)
+    latitude: float | None = Field(default=None, ge=-90.0, le=90.0)
+    longitude: float | None = Field(default=None, ge=-180.0, le=180.0)
+    location: str | None = Field(default=None, max_length=120)
+    language: str | None = Field(default="en", description="Preferred response language ('en', 'hi', 'gu')")
+
+    @field_validator("history")
+    @classmethod
+    def validate_history(cls, v: list[dict[str, str]] | None) -> list[dict[str, str]]:
+        if not v:
+            return []
+        validated = []
+        # Limit to the last 10 items
+        for item in v[-10:]:
+            if not isinstance(item, dict):
+                raise ValueError("Each history entry must be an object with 'role' and 'content'.")
+            role = str(item.get("role", "")).lower().strip()
+            # Allowed roles: user or assistant/model. NEVER allow system-style roles.
+            if role not in {"user", "assistant", "model"}:
+                raise ValueError(
+                    f"Invalid chat history role '{role}'. Only 'user', 'assistant', or 'model' roles are allowed."
+                )
+            content = str(item.get("content", ""))[:1000]
+            validated.append({"role": role, "content": content})
+        return validated
 
 
 class ChatResponse(BaseModel):
     reply: str
     generation_source: str  # 'gemini' or 'rule_based_fallback'
-    context_used: Dict[str, Any]
+    context_used: dict[str, Any]
     timestamp: str
-    resolved_location: Optional[str] = None
-    resolution_mode: Optional[str] = None
+    resolved_location: str | None = None
+    resolution_mode: str | None = None
 
 
 class RecommendationProviderStatus(BaseModel):
@@ -127,4 +148,6 @@ class RecommendationProviderStatus(BaseModel):
     model: str
     is_configured: bool
     fallback_available: bool = True
-    features: List[str]
+    features: list[str]
+    last_gemini_call_succeeded: bool | None = None
+    last_gemini_error: str | None = None

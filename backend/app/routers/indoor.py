@@ -1,10 +1,14 @@
 import logging
-from typing import Optional
-from fastapi import APIRouter, Depends, Query, HTTPException, status
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy.orm import Session
+
+from app.i18n import resolve_language
+from app.services.indoor import IndoorEngine
 
 from ..core.database import get_db
 from ..core.deps import get_current_user
+from ..core.errors import format_error_detail
 from ..core.rate_limiter import rate_limit_ai_endpoints
 from ..models.user import User
 from ..schemas.common import ApiResponse
@@ -13,7 +17,6 @@ from ..schemas.indoor import (
     IndoorItemUpdatePayload,
     RefreshIndoorRequest,
 )
-from ..services.indoor_engine import IndoorEngine
 
 logger = logging.getLogger("pavitraair.indoor")
 router = APIRouter(prefix="/indoor", tags=["Indoor Air Quality Optimizer"])
@@ -29,19 +32,22 @@ indoor_engine = IndoorEngine()
     description="Retrieves today's personalized indoor air quality guidance, ventilation advisory, purifier strategy, and room checklists.",
 )
 async def get_indoor_guidance(
-    latitude: Optional[float] = Query(None, ge=-90.0, le=90.0),
-    longitude: Optional[float] = Query(None, ge=-180.0, le=180.0),
-    location: Optional[str] = Query(None),
+    request: Request,
+    latitude: float | None = Query(None, ge=-90.0, le=90.0),
+    longitude: float | None = Query(None, ge=-180.0, le=180.0),
+    location: str | None = Query(None),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     try:
+        lang = resolve_language(request, current_user)
         plan = await indoor_engine.get_or_create_today_guidance(
             user=current_user,
             db=db,
             location=location,
             latitude=latitude,
             longitude=longitude,
+            lang=lang,
         )
         return ApiResponse(
             success=True,
@@ -52,7 +58,7 @@ async def get_indoor_guidance(
         logger.error(f"Error fetching indoor air guidance: {e}", exc_info=True)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Could not load indoor guidance: {str(e)}",
+            detail=format_error_detail("Could not load indoor guidance", e),
         )
 
 
@@ -64,10 +70,11 @@ async def get_indoor_guidance(
     description="Forces regeneration of indoor air guidance and room checklists using the latest live outdoor telemetry.",
 )
 async def refresh_indoor_guidance(
-    payload: Optional[RefreshIndoorRequest] = None,
-    latitude: Optional[float] = Query(None, ge=-90.0, le=90.0),
-    longitude: Optional[float] = Query(None, ge=-180.0, le=180.0),
-    location: Optional[str] = Query(None),
+    request: Request,
+    payload: RefreshIndoorRequest | None = None,
+    latitude: float | None = Query(None, ge=-90.0, le=90.0),
+    longitude: float | None = Query(None, ge=-180.0, le=180.0),
+    location: str | None = Query(None),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
     _rate_limit: None = Depends(rate_limit_ai_endpoints),
@@ -77,12 +84,14 @@ async def refresh_indoor_guidance(
     loc = location or (payload.location if payload else None)
 
     try:
+        lang = resolve_language(request, current_user)
         plan = await indoor_engine.regenerate_guidance(
             user=current_user,
             db=db,
             location=loc,
             latitude=lat,
             longitude=lon,
+            lang=lang,
         )
         return ApiResponse(
             success=True,
@@ -93,7 +102,7 @@ async def refresh_indoor_guidance(
         logger.error(f"Error refreshing indoor guidance: {e}", exc_info=True)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Could not refresh indoor guidance: {str(e)}",
+            detail=format_error_detail("Could not refresh indoor guidance", e),
         )
 
 
@@ -131,5 +140,5 @@ def toggle_indoor_item(
         logger.error(f"Error updating indoor item {item_id}: {e}", exc_info=True)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Could not update indoor action item: {str(e)}",
+            detail=format_error_detail("Could not update indoor action item", e),
         )

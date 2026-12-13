@@ -1,19 +1,21 @@
 import logging
-from typing import List
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
+from app.services.impact import ImpactEngine
+
 from ..core.database import get_db
 from ..core.deps import get_current_user
+from ..core.errors import format_error_detail
 from ..models.user import User
 from ..schemas.common import ApiResponse
 from ..schemas.impact import (
+    EmissionFactorItem,
     ImpactSummaryResponse,
     LogActionRequest,
     SustainabilityActionLogSchema,
-    EmissionFactorItem,
 )
-from ..services.impact_engine import ImpactEngine
 
 logger = logging.getLogger("pavitraair.impact")
 router = APIRouter(prefix="/impact", tags=["Environmental Impact Calculator"])
@@ -43,13 +45,13 @@ def get_impact_summary(
         logger.error(f"Error computing impact summary for user {current_user.id}: {e}", exc_info=True)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Could not compute environmental impact summary: {str(e)}",
+            detail=format_error_detail("Could not compute environmental impact summary", e),
         )
 
 
 @router.get(
     "/factors",
-    response_model=ApiResponse[List[EmissionFactorItem]],
+    response_model=ApiResponse[list[EmissionFactorItem]],
     status_code=status.HTTP_200_OK,
     summary="Get Documented Emission Factors",
     description="Returns emission factors in kg CO2e/passenger-km with citations and methodology descriptions.",
@@ -86,7 +88,7 @@ def log_sustainability_action(
         logger.error(f"Error logging sustainability action: {e}", exc_info=True)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Could not log sustainability action: {str(e)}",
+            detail=format_error_detail("Could not log sustainability action", e),
         )
 
 
@@ -118,5 +120,5 @@ def delete_sustainability_action(
         logger.error(f"Error deleting action log {log_id}: {e}", exc_info=True)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Could not delete action log: {str(e)}",
+            detail=format_error_detail("Could not delete action log", e),
         )

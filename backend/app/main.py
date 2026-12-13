@@ -1,35 +1,30 @@
 import logging
+import threading
 from contextlib import asynccontextmanager
-from fastapi import FastAPI, Request, status
+
+from fastapi import FastAPI, HTTPException, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from starlette.middleware.gzip import GZipMiddleware
 
 from .core.config import settings
-from .core.database import engine, Base
-from .models import (
-    User,
-    UserProfile,
-    HouseholdMember,
-    LifestylePreference,
-    AirQualityRecord,
-    UserActivity,
-    CommunityChallenge,
-)
+from .core.database import Base, SessionLocal, engine
+from .core.http_client import close_http_client, init_http_client
 from .routers import (
-    health_router,
-    auth_router,
     air_quality_router,
-    weather_router,
-    locations_router,
-    users_router,
-    recommendations_router,
-    planner_router,
-    indoor_router,
-    impact_router,
-    simulator_router,
-    activities_router,
+    auth_router,
     community_router,
+    health_router,
+    impact_router,
+    indoor_router,
+    locations_router,
+    planner_router,
+    recommendations_router,
+    simulator_router,
+    users_router,
+    weather_router,
 )
+from .services.community import CommunityEngine
 
 # Setup logging
 logging.basicConfig(
@@ -39,11 +34,15 @@ logging.basicConfig(
 logger = logging.getLogger("pavitraair")
 
 
+_challenges_seeded = False
+_startup_lock = threading.Lock()
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """
     Application lifespan manager.
-    Initializes database tables safely on startup.
+    Initializes database tables safely on startup and seeds curated challenges.
     """
     logger.info("Initializing PavitraAir database schema...")
     try:
@@ -51,7 +50,21 @@ async def lifespan(app: FastAPI):
         logger.info("Database tables initialized successfully.")
     except Exception as e:
         logger.warning(f"Could not auto-create database tables on startup: {e}")
+
+    global _challenges_seeded
+    with _startup_lock:
+        if not _challenges_seeded:
+            try:
+                with SessionLocal() as db:
+                    CommunityEngine.ensure_seeded_challenges(db)
+                _challenges_seeded = True
+                logger.info("Community challenges seeded successfully on startup.")
+            except Exception as e:
+                logger.warning(f"Could not seed community challenges on startup: {e}")
+
+    await init_http_client()
     yield
+    await close_http_client()
     logger.info("PavitraAir backend shutting down.")
 
 
@@ -61,12 +74,32 @@ app = FastAPI(
         "PavitraAir API - Real-time air quality intelligence, environmental forecasting, "
         "and sustainable living platform powered by Open-Meteo APIs."
     ),
-    version="2.0.0",
+    version=settings.VERSION,
     docs_url="/api/docs",
     redoc_url="/api/redoc",
     openapi_url="/api/openapi.json",
     lifespan=lifespan,
 )
+
+
+# Body Size Limit Middleware (DoS Prevention)
+@app.middleware("http")
+async def limit_request_body_size(request: Request, call_next):
+    content_length = request.headers.get("content-length")
+    if content_length:
+        try:
+            if int(content_length) > settings.BODY_SIZE_LIMIT_BYTES:
+                return JSONResponse(
+                    status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                    content={
+                        "success": False,
+                        "message": f"Request body too large. Maximum allowed size is {settings.BODY_SIZE_LIMIT_BYTES} bytes.",
+                    },
+                )
+        except ValueError:
+            pass
+    return await call_next(request)
+
 
 # Security Headers Middleware
 @app.middleware("http")
@@ -76,7 +109,24 @@ async def add_security_headers(request: Request, call_next):
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
     response.headers["X-XSS-Protection"] = "1; mode=block"
+    response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=(self)"
+    response.headers["Cross-Origin-Opener-Policy"] = "same-origin"
+    response.headers["Content-Security-Policy"] = (
+        "default-src 'self'; "
+        "script-src 'self'; "
+        "style-src 'self' 'unsafe-inline'; "
+        "img-src 'self' data: https:; "
+        "font-src 'self' data:; "
+        "connect-src 'self' https://api.open-meteo.com https://geocoding-api.open-meteo.com; "
+        "frame-ancestors 'none';"
+    )
+    if not settings.DEBUG:
+        response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
     return response
+
+
+# GZip Compression Middleware
+app.add_middleware(GZipMiddleware, minimum_size=1000)
 
 
 # CORS Middleware (secure origins without insecure wildcard credentials)
@@ -116,7 +166,22 @@ app.add_middleware(
 )
 
 
-# Global Exception Handler
+# Global Exception Handlers
+@app.exception_handler(HTTPException)
+async def http_exception_handler(request: Request, exc: HTTPException):
+    headers = exc.headers or {}
+    message = exc.detail if isinstance(exc.detail, str) else "Request failed."
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={
+            "success": False,
+            "message": message,
+            "detail": exc.detail,
+        },
+        headers=headers,
+    )
+
+
 @app.exception_handler(Exception)
 async def generic_exception_handler(request: Request, exc: Exception):
     logger.error(f"Unhandled exception on {request.method} {request.url.path}: {exc}", exc_info=True)
@@ -144,7 +209,6 @@ app.include_router(planner_router, prefix=api_prefix)
 app.include_router(indoor_router, prefix=api_prefix)
 app.include_router(impact_router, prefix=api_prefix)
 app.include_router(simulator_router, prefix=api_prefix)
-app.include_router(activities_router, prefix=api_prefix)
 app.include_router(community_router, prefix=api_prefix)
 
 
@@ -156,10 +220,9 @@ def root_endpoint():
     return {
         "platform": settings.PROJECT_NAME,
         "tagline": settings.TAGLINE,
-        "version": "4.0.0",
+        "version": settings.VERSION,
         "status": "operational",
         "documentation": "/api/docs",
         "health_check": f"{settings.API_V1_STR}/health",
-        "phase": "Phase 4 - GenAI-Powered Personalized Recommendation Engine",
         "environmental_data_source": "Open-Meteo Air Quality & Forecast APIs (CC BY 4.0)",
     }

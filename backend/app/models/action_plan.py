@@ -1,6 +1,8 @@
 from datetime import datetime
-from sqlalchemy import Column, Integer, String, Text, Boolean, DateTime, ForeignKey
+
+from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Index, Integer, String, Text
 from sqlalchemy.orm import relationship
+
 from ..core.database import Base
 
 
@@ -10,7 +12,9 @@ class DailyActionPlan(Base):
     Scoped by user_id and plan_date (e.g., YYYY-MM-DD) and location.
     Tracks overall summary, environmental snapshot, and generation source.
     """
+
     __tablename__ = "daily_action_plans"
+    __table_args__ = (Index("ix_daily_action_plans_user_date", "user_id", "plan_date"),)
 
     id = Column(Integer, primary_key=True, index=True)
     user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
@@ -42,6 +46,7 @@ class DailyActionItem(Base):
     Grouped into time slots: 'morning', 'afternoon', or 'evening'.
     Includes completion toggle, priority, category, and timing rationale.
     """
+
     __tablename__ = "daily_action_items"
 
     id = Column(Integer, primary_key=True, index=True)

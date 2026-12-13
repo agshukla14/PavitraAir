@@ -1,6 +1,8 @@
 from datetime import datetime, timedelta
-from sqlalchemy import Column, Integer, String, Float, Boolean, DateTime, Text, ForeignKey, UniqueConstraint
+
+from sqlalchemy import Boolean, Column, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import relationship
+
 from ..core.database import Base
 
 
@@ -8,6 +10,7 @@ class CommunityChallenge(Base):
     """
     CommunityChallenge entity representing collective clean air & sustainability initiatives.
     """
+
     __tablename__ = "community_challenges"
 
     id = Column(Integer, primary_key=True, index=True)
@@ -40,20 +43,21 @@ class ChallengeParticipation(Base):
     """
     ChallengeParticipation tracks user enrollment, logged increments, and completion status.
     """
+
     __tablename__ = "challenge_participations"
 
     id = Column(Integer, primary_key=True, index=True)
     user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
-    challenge_id = Column(Integer, ForeignKey("community_challenges.id", ondelete="CASCADE"), nullable=False, index=True)
+    challenge_id = Column(
+        Integer, ForeignKey("community_challenges.id", ondelete="CASCADE"), nullable=False, index=True
+    )
     progress_value = Column(Float, default=0.0, nullable=False)
     is_completed = Column(Boolean, default=False, nullable=False)
     joined_at = Column(DateTime, default=datetime.utcnow, nullable=False)
     completed_at = Column(DateTime, nullable=True)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
 
-    __table_args__ = (
-        UniqueConstraint("user_id", "challenge_id", name="uq_user_challenge"),
-    )
+    __table_args__ = (UniqueConstraint("user_id", "challenge_id", name="uq_user_challenge"),)
 
     # Relationships
     user = relationship("User", back_populates="challenge_participations")
@@ -63,4 +67,36 @@ class ChallengeParticipation(Base):
         return (
             f"<ChallengeParticipation id={self.id} user_id={self.user_id} "
             f"challenge_id={self.challenge_id} progress={self.progress_value} completed={self.is_completed}>"
+        )
+
+
+class ChallengeProgressLog(Base):
+    """
+    ChallengeProgressLog records individual progress increments per challenge and user.
+    Used for audit trails and enforcing daily logging caps that persist across restarts
+    and multiple worker processes.
+    """
+
+    __tablename__ = "challenge_progress_logs"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    challenge_id = Column(
+        Integer, ForeignKey("community_challenges.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    participation_id = Column(
+        Integer, ForeignKey("challenge_participations.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+    increment = Column(Float, nullable=False)
+    logged_at = Column(DateTime, default=datetime.utcnow, nullable=False, index=True)
+
+    # Relationships
+    user = relationship("User")
+    challenge = relationship("CommunityChallenge")
+    participation = relationship("ChallengeParticipation")
+
+    def __repr__(self):
+        return (
+            f"<ChallengeProgressLog id={self.id} user_id={self.user_id} "
+            f"challenge_id={self.challenge_id} increment={self.increment}>"
         )

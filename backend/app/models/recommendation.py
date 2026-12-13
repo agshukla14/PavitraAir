@@ -1,6 +1,8 @@
 from datetime import datetime
-from sqlalchemy import Column, Integer, String, Text, DateTime, ForeignKey
+
+from sqlalchemy import Column, DateTime, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import relationship
+
 from ..core.database import Base
 
 
@@ -9,6 +11,7 @@ class RecommendationRecord(Base):
     Persisted recommendation history records generated for users.
     Tracks whether output originated from Gemini AI or rule-based fallback.
     """
+
     __tablename__ = "recommendation_records"
 
     id = Column(Integer, primary_key=True, index=True)

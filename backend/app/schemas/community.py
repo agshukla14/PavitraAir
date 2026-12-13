@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import List, Optional
+
 from pydantic import BaseModel, Field
 
 
@@ -12,7 +12,7 @@ class UserParticipationItem(BaseModel):
     is_completed: bool
     co2_saved_kg: float
     joined_at: datetime
-    completed_at: Optional[datetime] = None
+    completed_at: datetime | None = None
 
 
 class CommunityChallengeItem(BaseModel):
@@ -29,7 +29,7 @@ class CommunityChallengeItem(BaseModel):
     difficulty: str
     is_active: bool
     participant_count: int
-    user_participation: Optional[UserParticipationItem] = None
+    user_participation: UserParticipationItem | None = None
 
 
 class CommunityCollectiveImpact(BaseModel):
@@ -53,17 +53,17 @@ class LeaderboardEntry(BaseModel):
 
 class CommunityOverviewResponse(BaseModel):
     collective_impact: CommunityCollectiveImpact
-    challenges: List[CommunityChallengeItem]
-    leaderboard: List[LeaderboardEntry]
-    current_user_rank: Optional[int] = None
+    challenges: list[CommunityChallengeItem]
+    leaderboard: list[LeaderboardEntry]
+    current_user_rank: int | None = None
     privacy_assurance: str
 
 
 class LogProgressRequest(BaseModel):
     increment: float = Field(
         default=1.0,
-        gt=0.0,
-        le=100.0,
+        ge=0.1,
+        le=10.0,
         description="Progress increment to log (e.g. +1 trip, +1 day, +0.5 kg)",
     )
 

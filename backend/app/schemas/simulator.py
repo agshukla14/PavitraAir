@@ -1,4 +1,5 @@
-from typing import List, Optional, Dict, Any
+from typing import Any
+
 from pydantic import BaseModel, Field
 
 
@@ -35,9 +36,9 @@ class SimulatorScenarioRequest(BaseModel):
         default=False,
         description="Whether commuting timing avoids morning/evening rush hour smog peaks",
     )
-    location_name: Optional[str] = Field(default=None, max_length=100)
-    latitude: Optional[float] = Field(default=None, ge=-90.0, le=90.0)
-    longitude: Optional[float] = Field(default=None, ge=-180.0, le=180.0)
+    location_name: str | None = Field(default=None, max_length=100)
+    latitude: float | None = Field(default=None, ge=-90.0, le=90.0)
+    longitude: float | None = Field(default=None, ge=-180.0, le=180.0)
 
 
 class CarbonOutcome(BaseModel):
@@ -72,10 +73,10 @@ class ExposureOutcome(BaseModel):
     exposure_title: str
     exposure_warning: str
     health_recommendation: str
-    peak_traffic_benefit: Optional[str] = None
-    current_city_aqi: Optional[int] = None
-    current_city_pm25: Optional[float] = None
-    current_aqi_category: Optional[str] = None
+    peak_traffic_benefit: str | None = None
+    current_city_aqi: int | None = None
+    current_city_pm25: float | None = None
+    current_aqi_category: str | None = None
     inhalation_factor_comparison: str
 
 
@@ -106,7 +107,7 @@ class SimulatorRunResponse(BaseModel):
     carbon: CarbonOutcome
     cost: CostOutcome
     exposure: ExposureOutcome
-    assumptions: List[AssumptionItem]
+    assumptions: list[AssumptionItem]
     methodology_notes: str
     transition_advice: str
     generation_source: str  # 'gemini' | 'rule_based_fallback'
@@ -119,10 +120,10 @@ class SimulatorDefaultsResponse(BaseModel):
     working_days_per_week: int
     wfh_days_per_week: int
     peak_traffic_avoidance: bool
-    user_occupation: Optional[str] = None
-    user_city: Optional[str] = None
-    current_aqi: Optional[int] = None
-    current_pm25: Optional[float] = None
-    current_aqi_category: Optional[str] = None
-    presets: List[ScenarioPreset]
-    available_modes: List[Dict[str, Any]]
+    user_occupation: str | None = None
+    user_city: str | None = None
+    current_aqi: int | None = None
+    current_pm25: float | None = None
+    current_aqi_category: str | None = None
+    presets: list[ScenarioPreset]
+    available_modes: list[dict[str, Any]]

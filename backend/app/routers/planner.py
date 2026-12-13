@@ -1,19 +1,22 @@
 import logging
-from typing import Optional
-from fastapi import APIRouter, Depends, Query, HTTPException, status
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy.orm import Session
+
+from app.i18n import resolve_language
+from app.services.planner import ActionPlanEngine
 
 from ..core.database import get_db
 from ..core.deps import get_current_user
+from ..core.errors import format_error_detail
 from ..core.rate_limiter import rate_limit_ai_endpoints
 from ..models.user import User
-from ..schemas.common import ApiResponse
 from ..schemas.action_plan import (
-    DailyActionPlanResponse,
     ActionItemUpdatePayload,
+    DailyActionPlanResponse,
     GeneratePlanRequest,
 )
-from ..services.action_plan_engine import ActionPlanEngine
+from ..schemas.common import ApiResponse
 
 logger = logging.getLogger("pavitraair.planner")
 router = APIRouter(prefix="/planner", tags=["Daily Action Planner"])
@@ -29,19 +32,22 @@ planner_engine = ActionPlanEngine()
     description="Retrieves today's personalized daily action plan checklist or generates one if none exists.",
 )
 async def get_today_plan(
-    latitude: Optional[float] = Query(None, ge=-90.0, le=90.0),
-    longitude: Optional[float] = Query(None, ge=-180.0, le=180.0),
-    location: Optional[str] = Query(None),
+    request: Request,
+    latitude: float | None = Query(None, ge=-90.0, le=90.0),
+    longitude: float | None = Query(None, ge=-180.0, le=180.0),
+    location: str | None = Query(None),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     try:
+        lang = resolve_language(request, current_user)
         plan = await planner_engine.get_or_create_today_plan(
             user=current_user,
             db=db,
             location=location,
             latitude=latitude,
             longitude=longitude,
+            lang=lang,
         )
         return ApiResponse(
             success=True,
@@ -52,7 +58,7 @@ async def get_today_plan(
         logger.error(f"Error fetching today's action plan: {e}", exc_info=True)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Could not load today's action plan: {str(e)}",
+            detail=format_error_detail("Could not load today's action plan", e),
         )
 
 
@@ -64,10 +70,11 @@ async def get_today_plan(
     description="Forces regeneration of today's checklist with fresh environmental data and Gemini AI / rule-based engine.",
 )
 async def generate_action_plan(
-    payload: Optional[GeneratePlanRequest] = None,
-    latitude: Optional[float] = Query(None, ge=-90.0, le=90.0),
-    longitude: Optional[float] = Query(None, ge=-180.0, le=180.0),
-    location: Optional[str] = Query(None),
+    request: Request,
+    payload: GeneratePlanRequest | None = None,
+    latitude: float | None = Query(None, ge=-90.0, le=90.0),
+    longitude: float | None = Query(None, ge=-180.0, le=180.0),
+    location: str | None = Query(None),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
     _rate_limit: None = Depends(rate_limit_ai_endpoints),
@@ -77,12 +84,14 @@ async def generate_action_plan(
     loc = location or (payload.location if payload else None)
 
     try:
+        lang = resolve_language(request, current_user)
         plan = await planner_engine.regenerate_plan(
             user=current_user,
             db=db,
             location=loc,
             latitude=lat,
             longitude=lon,
+            lang=lang,
         )
         return ApiResponse(
             success=True,
@@ -93,7 +102,7 @@ async def generate_action_plan(
         logger.error(f"Error regenerating action plan: {e}", exc_info=True)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Could not generate action plan: {str(e)}",
+            detail=format_error_detail("Could not generate action plan", e),
         )
 
 
@@ -131,5 +140,5 @@ def toggle_action_item(
         logger.error(f"Error updating action item {item_id}: {e}", exc_info=True)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Could not update action item: {str(e)}",
+            detail=format_error_detail("Could not update action item", e),
         )

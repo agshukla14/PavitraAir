@@ -1,14 +1,15 @@
 import logging
-from typing import Optional
-from fastapi import APIRouter, Query, HTTPException, status
-from ..schemas.common import ApiResponse
+
+from fastapi import APIRouter, HTTPException, Query, status
+
+from app.services.air import DEFAULT_INDIAN_CITIES, AirQualityService, GeocodingService
+
 from ..schemas.air_quality import (
-    AirQualitySummary,
     AirQualityForecastResponse,
     AirQualityHistoryResponse,
+    AirQualitySummary,
 )
-from ..services.air_quality_service import AirQualityService
-from ..services.geocoding_service import GeocodingService, DEFAULT_INDIAN_CITIES
+from ..schemas.common import ApiResponse
 
 logger = logging.getLogger("pavitraair.routers.air_quality")
 
@@ -16,9 +17,9 @@ router = APIRouter(prefix="/air-quality", tags=["Air Quality"])
 
 
 async def _resolve_coordinates(
-    latitude: Optional[float],
-    longitude: Optional[float],
-    location: Optional[str],
+    latitude: float | None,
+    longitude: float | None,
+    location: str | None,
 ) -> tuple[float, float, str]:
     """
     Resolves coordinates from direct parameters or geocodes location string.
@@ -57,9 +58,10 @@ async def _resolve_coordinates(
     description="Retrieves live US AQI, particulate concentrations (PM2.5, PM10), gaseous pollutants, and weather context from Open-Meteo.",
 )
 async def get_current_air_quality(
-    latitude: Optional[float] = Query(None, description="Latitude coordinate (-90 to 90)"),
-    longitude: Optional[float] = Query(None, description="Longitude coordinate (-180 to 180)"),
-    location: Optional[str] = Query(None, description="City or station name e.g. New Delhi"),
+    latitude: float | None = Query(None, description="Latitude coordinate (-90 to 90)"),
+    longitude: float | None = Query(None, description="Longitude coordinate (-180 to 180)"),
+    location: str | None = Query(None, description="City or station name e.g. New Delhi"),
+    demo: bool = Query(False, description="Enable Smog Day demonstration mode with severe pollution levels"),
 ):
     try:
         lat, lon, loc_name = await _resolve_coordinates(latitude, longitude, location)
@@ -67,10 +69,13 @@ async def get_current_air_quality(
             latitude=lat,
             longitude=lon,
             location_name=loc_name,
+            demo=demo,
         )
         return ApiResponse(
             success=True,
-            message=f"Live atmospheric air quality retrieved for {loc_name}.",
+            message=f"Live atmospheric air quality retrieved for {loc_name}."
+            if not demo
+            else f"Smog Day demonstration telemetry loaded for {loc_name}.",
             data=AirQualitySummary(**data),
         )
     except ValueError as ve:

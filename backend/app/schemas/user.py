@@ -1,13 +1,26 @@
-from datetime import datetime
 import json
 import re
-from typing import List, Optional, Union
+from datetime import datetime
+
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
+
+
+def strip_control_chars(v: str | None) -> str | None:
+    """Strip ASCII non-printable control characters except standard whitespace."""
+    if v is None:
+        return None
+    cleaned = re.sub(r"[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]", "", str(v))
+    return cleaned.strip()
 
 
 class UserBase(BaseModel):
     email: EmailStr
     full_name: str = Field(..., min_length=2, max_length=255)
+
+    @field_validator("full_name", mode="before")
+    @classmethod
+    def sanitize_full_name(cls, v: str | None) -> str | None:
+        return strip_control_chars(v)
 
 
 class UserCreate(UserBase):
@@ -32,15 +45,22 @@ class UserLogin(BaseModel):
 
 # --- Profile Schemas ---
 
+
 class UserProfileBase(BaseModel):
-    age_group: Optional[str] = None  # Below 12, 12-17, 18-35, 36-60, Above 60
-    city: Optional[str] = None
-    state: Optional[str] = None
-    country: Optional[str] = "India"
-    latitude: Optional[float] = None
-    longitude: Optional[float] = None
-    household_size: Optional[int] = Field(default=1, ge=1, le=30)
-    location: Optional[str] = None
+    age_group: str | None = Field(default=None, max_length=50)  # Below 12, 12-17, 18-35, 36-60, Above 60
+    city: str | None = Field(default=None, max_length=100)
+    state: str | None = Field(default=None, max_length=100)
+    country: str | None = Field(default="India", max_length=100)
+    latitude: float | None = Field(default=None, ge=-90.0, le=90.0)
+    longitude: float | None = Field(default=None, ge=-180.0, le=180.0)
+    household_size: int | None = Field(default=1, ge=1, le=20)
+    preferred_language: str = Field(default="en", max_length=5)
+    location: str | None = Field(default=None, max_length=120)
+
+    @field_validator("age_group", "city", "state", "country", "location", "preferred_language", mode="before")
+    @classmethod
+    def clean_text_fields(cls, v: str | None) -> str | None:
+        return strip_control_chars(v)
 
 
 class UserProfileCreate(UserProfileBase):
@@ -48,14 +68,20 @@ class UserProfileCreate(UserProfileBase):
 
 
 class UserProfileUpdate(BaseModel):
-    full_name: Optional[str] = Field(None, min_length=2, max_length=255)
-    age_group: Optional[str] = None
-    city: Optional[str] = None
-    state: Optional[str] = None
-    country: Optional[str] = None
-    latitude: Optional[float] = None
-    longitude: Optional[float] = None
-    household_size: Optional[int] = Field(None, ge=1, le=30)
+    full_name: str | None = Field(None, min_length=2, max_length=255)
+    age_group: str | None = Field(None, max_length=50)
+    city: str | None = Field(None, max_length=100)
+    state: str | None = Field(None, max_length=100)
+    country: str | None = Field(None, max_length=100)
+    latitude: float | None = Field(None, ge=-90.0, le=90.0)
+    longitude: float | None = Field(None, ge=-180.0, le=180.0)
+    household_size: int | None = Field(None, ge=1, le=20)
+    preferred_language: str | None = Field(None, max_length=5)
+
+    @field_validator("full_name", "age_group", "city", "state", "country", "preferred_language", mode="before")
+    @classmethod
+    def clean_text_fields(cls, v: str | None) -> str | None:
+        return strip_control_chars(v)
 
 
 class UserProfileResponse(UserProfileBase):
@@ -65,10 +91,11 @@ class UserProfileResponse(UserProfileBase):
     user_id: int
     onboarding_completed: bool = False
     created_at: datetime
-    updated_at: Optional[datetime] = None
+    updated_at: datetime | None = None
 
 
 # --- Household Schemas ---
+
 
 class HouseholdMemberBase(BaseModel):
     children_count: int = Field(default=0, ge=0, le=20)
@@ -84,32 +111,47 @@ class HouseholdMemberUpdate(HouseholdMemberBase):
 class HouseholdMemberResponse(HouseholdMemberBase):
     model_config = ConfigDict(from_attributes=True)
 
-    id: Optional[int] = None
-    user_id: Optional[int] = None
+    id: int | None = None
+    user_id: int | None = None
     total_count: int = 1
 
 
 # --- Lifestyle & Preferences Schemas ---
 
+
 class LifestylePreferenceBase(BaseModel):
-    occupation: Optional[str] = None
-    transportation_method: Optional[str] = None
-    commute_distance: Optional[str] = None
-    outdoor_time: Optional[str] = None
-    exercise_frequency: Optional[str] = None
-    commute_time: Optional[str] = None
-    work_environment: Optional[str] = None
+    occupation: str | None = Field(None, max_length=100)
+    transportation_method: str | None = Field(None, max_length=100)
+    commute_distance: str | None = Field(None, max_length=100)
+    outdoor_time: str | None = Field(None, max_length=100)
+    exercise_frequency: str | None = Field(None, max_length=100)
+    commute_time: str | None = Field(None, max_length=100)
+    work_environment: str | None = Field(None, max_length=100)
     has_air_purifier: bool = False
-    sustainability_interests: List[str] = []
-    environmental_concerns: List[str] = []
+    sustainability_interests: list[str] = []
+    environmental_concerns: list[str] = []
+
+    @field_validator(
+        "occupation",
+        "transportation_method",
+        "commute_distance",
+        "outdoor_time",
+        "exercise_frequency",
+        "commute_time",
+        "work_environment",
+        mode="before",
+    )
+    @classmethod
+    def clean_lifestyle_text(cls, v: str | None) -> str | None:
+        return strip_control_chars(v)
 
     @field_validator("sustainability_interests", "environmental_concerns", mode="before")
     @classmethod
-    def parse_list_or_json(cls, v: Union[None, str, List[str]]) -> List[str]:
+    def parse_list_or_json(cls, v: None | str | list[str]) -> list[str]:
         if v is None:
             return []
         if isinstance(v, list):
-            return [str(x).strip() for x in v if str(x).strip()]
+            return [strip_control_chars(str(x)) for x in v if str(x).strip()]
         if isinstance(v, str):
             v_str = v.strip()
             if not v_str:
@@ -118,10 +160,10 @@ class LifestylePreferenceBase(BaseModel):
                 try:
                     parsed = json.loads(v_str)
                     if isinstance(parsed, list):
-                        return [str(x).strip() for x in parsed if str(x).strip()]
+                        return [strip_control_chars(str(x)) for x in parsed if str(x).strip()]
                 except Exception:
                     pass
-            return [x.strip() for x in v_str.split(",") if x.strip()]
+            return [strip_control_chars(x) for x in v_str.split(",") if x.strip()]
         return []
 
 
@@ -132,11 +174,12 @@ class LifestylePreferenceUpdate(LifestylePreferenceBase):
 class LifestylePreferenceResponse(LifestylePreferenceBase):
     model_config = ConfigDict(from_attributes=True)
 
-    id: Optional[int] = None
-    user_id: Optional[int] = None
+    id: int | None = None
+    user_id: int | None = None
 
 
 # --- Combined User / Auth Responses ---
+
 
 class UserResponse(UserBase):
     model_config = ConfigDict(from_attributes=True)
@@ -144,52 +187,102 @@ class UserResponse(UserBase):
     id: int
     is_active: bool
     created_at: datetime
-    profile: Optional[UserProfileResponse] = None
-    household: Optional[HouseholdMemberResponse] = None
-    lifestyle: Optional[LifestylePreferenceResponse] = None
+    profile: UserProfileResponse | None = None
+    household: HouseholdMemberResponse | None = None
+    lifestyle: LifestylePreferenceResponse | None = None
 
 
 class TokenResponse(BaseModel):
     access_token: str
     token_type: str = "bearer"
     expires_in: int
+    refresh_token: str | None = None
     user: UserResponse
+
+
+class TokenRefreshRequest(BaseModel):
+    refresh_token: str | None = None
 
 
 # --- Onboarding Wizard Schemas ---
 
+
 class OnboardingStep1(BaseModel):
-    full_name: Optional[str] = None
-    age_group: str
-    city: str
-    state: Optional[str] = None
-    country: Optional[str] = "India"
-    latitude: Optional[float] = None
-    longitude: Optional[float] = None
-    household_size: int = Field(..., ge=1, le=30)
+    full_name: str | None = Field(None, min_length=2, max_length=255)
+    age_group: str = Field(..., max_length=50)
+    city: str = Field(..., min_length=1, max_length=100)
+    state: str | None = Field(None, max_length=100)
+    country: str | None = Field("India", max_length=100)
+    latitude: float | None = Field(None, ge=-90.0, le=90.0)
+    longitude: float | None = Field(None, ge=-180.0, le=180.0)
+    household_size: int = Field(..., ge=1, le=20)
+
+    @field_validator("full_name", "age_group", "city", "state", "country", mode="before")
+    @classmethod
+    def clean_step1_text(cls, v: str | None) -> str | None:
+        return strip_control_chars(v)
 
 
 class OnboardingStep2(BaseModel):
-    children_count: int = Field(default=0, ge=0)
-    teenagers_count: int = Field(default=0, ge=0)
-    adults_count: int = Field(default=1, ge=0)
-    elderly_count: int = Field(default=0, ge=0)
+    children_count: int = Field(default=0, ge=0, le=20)
+    teenagers_count: int = Field(default=0, ge=0, le=20)
+    adults_count: int = Field(default=1, ge=0, le=20)
+    elderly_count: int = Field(default=0, ge=0, le=20)
 
 
 class OnboardingStep3(BaseModel):
-    occupation: str
-    transportation_method: str
-    commute_distance: str
-    outdoor_time: Optional[str] = None
-    exercise_frequency: Optional[str] = None
-    commute_time: Optional[str] = None
+    occupation: str = Field(..., min_length=1, max_length=100)
+    transportation_method: str = Field(..., min_length=1, max_length=100)
+    commute_distance: str = Field(..., min_length=1, max_length=100)
+    outdoor_time: str | None = Field(None, max_length=100)
+    exercise_frequency: str | None = Field(None, max_length=100)
+    commute_time: str | None = Field(None, max_length=100)
+
+    @field_validator(
+        "occupation",
+        "transportation_method",
+        "commute_distance",
+        "outdoor_time",
+        "exercise_frequency",
+        "commute_time",
+        mode="before",
+    )
+    @classmethod
+    def clean_step3_text(cls, v: str | None) -> str | None:
+        return strip_control_chars(v)
 
 
 class OnboardingStep4(BaseModel):
-    work_environment: Optional[str] = None
+    work_environment: str | None = Field(None, max_length=100)
     has_air_purifier: bool = False
-    sustainability_interests: List[str] = []
-    environmental_concerns: List[str] = []
+    sustainability_interests: list[str] = []
+    environmental_concerns: list[str] = []
+
+    @field_validator("work_environment", mode="before")
+    @classmethod
+    def clean_step4_text(cls, v: str | None) -> str | None:
+        return strip_control_chars(v)
+
+    @field_validator("sustainability_interests", "environmental_concerns", mode="before")
+    @classmethod
+    def clean_step4_lists(cls, v: None | str | list[str]) -> list[str]:
+        if v is None:
+            return []
+        if isinstance(v, list):
+            return [strip_control_chars(str(x)) for x in v if str(x).strip()]
+        if isinstance(v, str):
+            v_str = v.strip()
+            if not v_str:
+                return []
+            if v_str.startswith("["):
+                try:
+                    parsed = json.loads(v_str)
+                    if isinstance(parsed, list):
+                        return [strip_control_chars(str(x)) for x in parsed if str(x).strip()]
+                except Exception:
+                    pass
+            return [strip_control_chars(x) for x in v_str.split(",") if x.strip()]
+        return []
 
 
 class OnboardingPayload(BaseModel):

@@ -1,49 +1,36 @@
-from .common import ApiResponse, ErrorResponse, FeatureDeferredResponse
-from .health import HealthResponse
-from .user import (
-    UserBase,
-    UserCreate,
-    UserLogin,
-    UserResponse,
-    UserProfileBase,
-    UserProfileCreate,
-    UserProfileUpdate,
-    UserProfileResponse,
-    HouseholdMemberBase,
-    HouseholdMemberUpdate,
-    HouseholdMemberResponse,
-    LifestylePreferenceBase,
-    LifestylePreferenceUpdate,
-    LifestylePreferenceResponse,
-    TokenResponse,
-    OnboardingPayload,
-    OnboardingStatusResponse,
+from .action_plan import (
+    ActionItemUpdatePayload,
+    DailyActionItemSchema,
+    DailyActionPlanResponse,
+    GeneratePlanRequest,
 )
 from .air_quality import (
+    AirQualityForecastResponse,
+    AirQualityHistoryResponse,
     AirQualityRecordBase,
     AirQualityRecordCreate,
     AirQualityRecordResponse,
     AirQualitySummary,
-    AirQualityForecastResponse,
-    AirQualityHistoryResponse,
     HourlyAirQualityPoint,
 )
-from .weather import WeatherCurrentResponse, WeatherForecastResponse, HourlyWeatherPoint
-from .location import LocationItem, LocationSearchResponse
-from .recommendation import (
-    RecommendationItem,
-    DataContext,
-    PersonalizedRecommendationsResponse,
-    RecommendationHistoryItem,
-    ChatRequest,
-    ChatResponse,
-    RecommendationProviderStatus,
+from .common import ApiResponse, ErrorResponse
+from .community import (
+    CommunityChallengeItem,
+    CommunityCollectiveImpact,
+    CommunityOverviewResponse,
+    LeaderboardEntry,
+    LogProgressRequest,
+    LogProgressResponse,
+    UserParticipationItem,
 )
-from .action_plan import (
-    DailyActionItemSchema,
-    DailyActionPlanResponse,
-    ActionItemUpdatePayload,
-    GeneratePlanRequest,
+from .health import HealthResponse
+from .impact import (
+    EmissionFactorItem,
+    ImpactSummaryResponse,
+    LogActionRequest,
+    ModeComparisonItem,
+    SustainabilityActionLogSchema,
+    UserBaselineFootprint,
 )
 from .indoor import (
     IndoorActionItemSchema,
@@ -51,38 +38,50 @@ from .indoor import (
     IndoorItemUpdatePayload,
     RefreshIndoorRequest,
 )
-from .impact import (
-    EmissionFactorItem,
-    ModeComparisonItem,
-    UserBaselineFootprint,
-    SustainabilityActionLogSchema,
-    ImpactSummaryResponse,
-    LogActionRequest,
+from .location import LocationItem, LocationSearchResponse
+from .recommendation import (
+    ChatRequest,
+    ChatResponse,
+    DataContext,
+    PersonalizedRecommendationsResponse,
+    RecommendationHistoryItem,
+    RecommendationItem,
+    RecommendationProviderStatus,
 )
 from .simulator import (
-    SimulatorScenarioRequest,
+    AssumptionItem,
     CarbonOutcome,
     CostOutcome,
     ExposureOutcome,
-    AssumptionItem,
     ScenarioPreset,
-    SimulatorRunResponse,
     SimulatorDefaultsResponse,
+    SimulatorRunResponse,
+    SimulatorScenarioRequest,
 )
-from .community import (
-    UserParticipationItem,
-    CommunityChallengeItem,
-    CommunityCollectiveImpact,
-    LeaderboardEntry,
-    CommunityOverviewResponse,
-    LogProgressRequest,
-    LogProgressResponse,
+from .user import (
+    HouseholdMemberBase,
+    HouseholdMemberResponse,
+    HouseholdMemberUpdate,
+    LifestylePreferenceBase,
+    LifestylePreferenceResponse,
+    LifestylePreferenceUpdate,
+    OnboardingPayload,
+    OnboardingStatusResponse,
+    TokenResponse,
+    UserBase,
+    UserCreate,
+    UserLogin,
+    UserProfileBase,
+    UserProfileCreate,
+    UserProfileResponse,
+    UserProfileUpdate,
+    UserResponse,
 )
+from .weather import HourlyWeatherPoint, WeatherCurrentResponse, WeatherForecastResponse
 
 __all__ = [
     "ApiResponse",
     "ErrorResponse",
-    "FeatureDeferredResponse",
     "HealthResponse",
     "UserBase",
     "UserCreate",
