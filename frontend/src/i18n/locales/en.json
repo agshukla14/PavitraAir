@@ -579,7 +579,7 @@
   "auth.hasAccount": "Already registered? Sign in",
   "auth.loginHeading": "Sign in to your account",
   "auth.loginSub": "Access your personal air quality intelligence & daily action plan",
-  "auth.backendUnreachable": "Cannot reach the server. Make sure the backend is running (http://127.0.0.1:8000).",
+  "auth.backendUnreachable": "Cannot reach the backend server. Please check your connection or try again in a moment.",
   "auth.dismiss": "Dismiss",
   "auth.securityTitle": "Secure Environmental Authentication",
   "auth.securityDesc": "Encrypted credentials with bcrypt hashing and signed JWT session management.",

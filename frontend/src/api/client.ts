@@ -1,6 +1,28 @@
 import { ApiResponse, AuthResponse } from '@/shared/types';
 
-export const API_BASE = import.meta.env.VITE_API_BASE_URL || '';
+const LOCAL_BACKEND_PATTERN =
+  /^https?:\/\/(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])(:\d+)?(\/|$)/i;
+
+const INVALID_PROD_CONFIG_MSG =
+  'Invalid production API configuration: VITE_API_BASE_URL cannot point to localhost or 127.0.0.1.';
+
+export function isLocalBackendUrl(url: string): boolean {
+  return LOCAL_BACKEND_PATTERN.test(url.trim());
+}
+
+export function resolveApiBaseUrl(
+  rawUrl: string | undefined = import.meta.env.VITE_API_BASE_URL,
+  isProd: boolean = import.meta.env.PROD
+): string {
+  const normalized = (rawUrl ?? '').trim().replace(/\/+$/, '');
+  if (isProd && normalized && isLocalBackendUrl(normalized)) {
+    console.error(`[ApiClient] ${INVALID_PROD_CONFIG_MSG}`);
+    return '';
+  }
+  return normalized;
+}
+
+export const API_BASE = resolveApiBaseUrl();
 
 function getCsrfCookie(): string | null {
   if (typeof document === 'undefined') return null;
@@ -10,11 +32,19 @@ function getCsrfCookie(): string | null {
 
 export class ApiTransport {
   protected base: string;
+  private invalidProdConfig: boolean = false;
   private token: string | null = null;
   private language: string = 'en';
 
-  constructor(baseUrl: string) {
-    this.base = baseUrl;
+  constructor(baseUrl: string, isProd: boolean = import.meta.env.PROD) {
+    const normalized = baseUrl.trim().replace(/\/+$/, '');
+    const rawEnvUrl = (import.meta.env.VITE_API_BASE_URL ?? '').trim();
+    if (isProd && ((normalized && isLocalBackendUrl(normalized)) || (baseUrl === API_BASE && rawEnvUrl && isLocalBackendUrl(rawEnvUrl)))) {
+      this.invalidProdConfig = true;
+      this.base = '';
+    } else {
+      this.base = normalized;
+    }
     this.token = null;
     this.language = 'en';
   }
@@ -36,6 +66,9 @@ export class ApiTransport {
   }
 
   public async refreshToken(): Promise<ApiResponse<AuthResponse> | null> {
+    if (this.invalidProdConfig) {
+      return null;
+    }
     try {
       const url = `${this.base}/api/auth/refresh`;
       const response = await fetch(url, {
@@ -50,6 +83,10 @@ export class ApiTransport {
       if (!response.ok) {
         return null;
       }
+      const contentType = response.headers?.get?.('content-type') || '';
+      if (contentType.includes('text/html')) {
+        return null;
+      }
       const data: ApiResponse<AuthResponse> = await response.json();
       if (data.success && data.data?.access_token) {
         this.setToken(data.data.access_token);
@@ -62,7 +99,12 @@ export class ApiTransport {
   }
 
   public async request<T>(endpoint: string, options?: RequestInit & { _isRetry?: boolean }): Promise<T> {
-    const url = `${this.base}${endpoint}`;
+    if (this.invalidProdConfig) {
+      throw new Error(INVALID_PROD_CONFIG_MSG);
+    }
+
+    const normalizedEndpoint = endpoint.startsWith('/') ? endpoint : `/${endpoint}`;
+    const url = `${this.base}${normalizedEndpoint}`;
     const token = this.getToken();
     const csrfToken = getCsrfCookie();
 
@@ -85,10 +127,10 @@ export class ApiTransport {
 
       if (!response.ok) {
         if (response.status === 401) {
-          if (!options?._isRetry && endpoint !== '/api/auth/refresh' && endpoint !== '/api/auth/login') {
+          if (!options?._isRetry && normalizedEndpoint !== '/api/auth/refresh' && normalizedEndpoint !== '/api/auth/login') {
             const refreshed = await this.refreshToken();
             if (refreshed && refreshed.data?.access_token) {
-              return await this.request<T>(endpoint, {
+              return await this.request<T>(normalizedEndpoint, {
                 ...options,
                 _isRetry: true,
               });
@@ -98,7 +140,7 @@ export class ApiTransport {
           this.setToken(null);
           if (typeof window !== 'undefined') {
             window.dispatchEvent(
-              new CustomEvent('pavitraair:unauthorized', { detail: { endpoint } })
+              new CustomEvent('pavitraair:unauthorized', { detail: { endpoint: normalizedEndpoint } })
             );
           }
         }
@@ -122,6 +164,13 @@ export class ApiTransport {
           message = `API error: ${response.status} ${response.statusText}`;
         }
         throw new Error(message);
+      }
+
+      const contentType = response.headers?.get?.('content-type') || '';
+      if (contentType.includes('text/html')) {
+        throw new Error(
+          `Received HTML instead of JSON from ${url}. Verify VITE_API_BASE_URL is configured.`
+        );
       }
 
       return await response.json();

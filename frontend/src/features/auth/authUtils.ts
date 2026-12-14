@@ -1,3 +1,5 @@
+import { API_BASE, isLocalBackendUrl } from '@/api/client';
+
 export function formatAuthErrorMessage(err: unknown): string {
   if (!err) return 'An unexpected error occurred. Please try again.';
   const msg = err instanceof Error ? err.message : String(err);
@@ -12,7 +14,10 @@ export function formatAuthErrorMessage(err: unknown): string {
     lower.includes('network connection timeout') ||
     lower.includes('cannot reach')
   ) {
-    return 'Cannot reach the server. Make sure the backend is running (http://127.0.0.1:8000).';
+    if (import.meta.env.DEV && (!API_BASE || isLocalBackendUrl(API_BASE))) {
+      return 'Cannot reach the server. Make sure the backend is running (http://127.0.0.1:8000).';
+    }
+    return 'Cannot reach the backend server. Please check your connection or try again in a moment.';
   }
 
   // 401 / Invalid credentials

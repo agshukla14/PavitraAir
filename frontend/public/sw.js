@@ -1,5 +1,5 @@
 // PavitraAir Service Worker — Offline Resilience & Critical Smog Guidance Cache
-const CACHE_NAME = 'pavitraair-v1';
+const CACHE_NAME = 'pavitraair-v2';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
@@ -47,9 +47,32 @@ self.addEventListener('activate', (event) => {
 });
 
 self.addEventListener('fetch', (event) => {
-  // Let non-GET or browser extension requests pass through
+  // Let non-GET, cross-origin, or API requests pass through directly
   if (event.request.method !== 'GET') return;
-  if (!event.request.url.startsWith(self.location.origin)) return;
+  const requestUrl = new URL(event.request.url);
+  if (requestUrl.origin !== self.location.origin || requestUrl.pathname.startsWith('/api/')) {
+    return;
+  }
+
+  const isHtmlRequest =
+    event.request.mode === 'navigate' ||
+    Boolean(event.request.headers.get('accept')?.includes('text/html'));
+
+  if (isHtmlRequest) {
+    // Network-first for HTML so new deployments take effect immediately when online
+    event.respondWith(
+      fetch(event.request)
+        .then((response) => {
+          if (response && response.status === 200 && response.type === 'basic') {
+            const clone = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+          }
+          return response;
+        })
+        .catch(() => caches.match(event.request).then((cached) => cached || caches.match('/index.html')))
+    );
+    return;
+  }
 
   event.respondWith(
     caches.match(event.request).then((cached) => {
@@ -63,9 +86,6 @@ self.addEventListener('fetch', (event) => {
         })
         .catch(() => {
           if (cached) return cached;
-          if (event.request.headers.get('accept')?.includes('text/html')) {
-            return caches.match('/index.html');
-          }
           return new Response(JSON.stringify(OFFLINE_EMERGENCY_DATA), {
             headers: { 'Content-Type': 'application/json' },
           });

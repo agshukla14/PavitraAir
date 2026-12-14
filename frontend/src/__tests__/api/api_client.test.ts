@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { api } from '@/api';
+import { api, ApiClient, isLocalBackendUrl, resolveApiBaseUrl } from '@/api';
 
 describe('Comprehensive ApiClient & ApiModules Tests', () => {
   beforeEach(() => {
@@ -264,5 +264,95 @@ describe('Comprehensive ApiClient & ApiModules Tests', () => {
       expect.stringContaining('/api/community/challenges/5/leave'),
       expect.objectContaining({ method: 'DELETE' })
     );
+  });
+
+  it('resolves VITE_API_BASE_URL safely across dev and production environments', () => {
+    expect(resolveApiBaseUrl('https://pavitraair.onrender.com/', true)).toBe('https://pavitraair.onrender.com');
+    expect(resolveApiBaseUrl('  https://pavitraair.onrender.com///  ', true)).toBe('https://pavitraair.onrender.com');
+    expect(resolveApiBaseUrl('', true)).toBe('');
+    expect(resolveApiBaseUrl(undefined, true)).toBe('');
+
+    // Local development allows localhost and 127.0.0.1
+    expect(resolveApiBaseUrl('http://127.0.0.1:8000/', false)).toBe('http://127.0.0.1:8000');
+    expect(resolveApiBaseUrl('http://localhost:8000', false)).toBe('http://localhost:8000');
+
+    // Production builds must never accept or fall back to localhost / 127.0.0.1
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    expect(resolveApiBaseUrl('http://127.0.0.1:8000', true)).toBe('');
+    expect(resolveApiBaseUrl('http://localhost:8000', true)).toBe('');
+    expect(errSpy).toHaveBeenCalledTimes(2);
+
+    expect(isLocalBackendUrl('http://127.0.0.1:8000')).toBe(true);
+    expect(isLocalBackendUrl('http://localhost:5173')).toBe(true);
+    expect(isLocalBackendUrl('https://pavitraair.onrender.com')).toBe(false);
+  });
+
+  it('routes all production requests to VITE_API_BASE_URL preserving /api paths', async () => {
+    const prodClient = new ApiClient('https://pavitraair.onrender.com/', true);
+    const fetchSpy = mockSuccess({ status: 'healthy' });
+
+    await prodClient.getHealth();
+    expect(fetchSpy).toHaveBeenLastCalledWith(
+      'https://pavitraair.onrender.com/api/health',
+      expect.anything()
+    );
+
+    mockSuccess({ access_token: 'tok' });
+    await prodClient.register({ full_name: 'A', email: 'a@example.com', password: 'Password123!' });
+    expect(fetchSpy).toHaveBeenLastCalledWith(
+      'https://pavitraair.onrender.com/api/auth/register',
+      expect.objectContaining({ method: 'POST' })
+    );
+
+    mockSuccess({ access_token: 'tok2' });
+    await prodClient.login({ email: 'a@example.com', password: 'Password123!' });
+    expect(fetchSpy).toHaveBeenLastCalledWith(
+      'https://pavitraair.onrender.com/api/auth/login',
+      expect.objectContaining({ method: 'POST' })
+    );
+
+    mockSuccess({ id: 1 });
+    await prodClient.getCurrentUser();
+    expect(fetchSpy).toHaveBeenLastCalledWith(
+      'https://pavitraair.onrender.com/api/auth/me',
+      expect.anything()
+    );
+
+    mockSuccess({ id: 1 });
+    await prodClient.submitOnboarding({} as any);
+    expect(fetchSpy).toHaveBeenLastCalledWith(
+      'https://pavitraair.onrender.com/api/users/onboarding',
+      expect.objectContaining({ method: 'POST' })
+    );
+
+    mockSuccess({ aqi: 120 });
+    await prodClient.getCurrentAirQuality({ latitude: 28.6, longitude: 77.2 });
+    expect(fetchSpy).toHaveBeenLastCalledWith(
+      'https://pavitraair.onrender.com/api/air-quality/current?latitude=28.6&longitude=77.2',
+      expect.anything()
+    );
+
+    mockSuccess({ recommendations: [] });
+    await prodClient.getPersonalizedRecommendations({ latitude: 28.6, longitude: 77.2 });
+    expect(fetchSpy).toHaveBeenLastCalledWith(
+      'https://pavitraair.onrender.com/api/recommendations/personalized?latitude=28.6&longitude=77.2',
+      expect.anything()
+    );
+
+    mockSuccess({ reply: 'ok' });
+    await prodClient.sendChatMessage({ message: 'hi' });
+    expect(fetchSpy).toHaveBeenLastCalledWith(
+      'https://pavitraair.onrender.com/api/recommendations/chat',
+      expect.objectContaining({ method: 'POST' })
+    );
+  });
+
+  it('blocks requests in production when configured with localhost or 127.0.0.1', async () => {
+    const badProdClient = new ApiClient('http://127.0.0.1:8000', true);
+    const fetchSpy = vi.spyOn(global, 'fetch');
+
+    await expect(badProdClient.getHealth()).rejects.toThrow(/cannot point to localhost or 127\.0\.0\.1/i);
+    await expect(badProdClient.refreshToken()).resolves.toBeNull();
+    expect(fetchSpy).not.toHaveBeenCalled();
   });
 });

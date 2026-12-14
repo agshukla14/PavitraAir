@@ -51,8 +51,8 @@ export class ApiClient extends ApiTransport {
   public community: CommunityApi;
   public chat: ChatApi;
 
-  constructor(baseUrl: string) {
-    super(baseUrl);
+  constructor(baseUrl: string, isProd: boolean = import.meta.env.PROD) {
+    super(baseUrl, isProd);
     this.auth = new AuthApi(this);
     this.air = new AirApi(this);
     this.planner = new PlannerApi(this);

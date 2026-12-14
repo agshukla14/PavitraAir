@@ -52,4 +52,17 @@ describe('ApiClient Error Formatting and 401 Handling', () => {
 
     window.removeEventListener('pavitraair:unauthorized', eventHandler);
   });
+
+  it('rejects HTML responses (such as SPA fallback) with a descriptive API error', async () => {
+    vi.spyOn(global, 'fetch').mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      headers: {
+        get: (name: string) => (name.toLowerCase() === 'content-type' ? 'text/html; charset=utf-8' : null),
+      },
+      json: async () => ({}),
+    } as unknown as Response);
+
+    await expect(api.getHealth()).rejects.toThrow(/Received HTML instead of JSON/i);
+  });
 });
